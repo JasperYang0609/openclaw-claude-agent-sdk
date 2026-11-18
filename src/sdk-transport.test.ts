@@ -3,7 +3,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { testHostCapabilities } from "./test-host-context.js";
 import type { AgentMessage, AnyAgentTool } from "openclaw/plugin-sdk/agent-harness-runtime";
 import { hostContextDependencies as contextDependencies } from "./test-host-context.js";
-import { describe, it, expect, vi } from "vitest";
+import { afterAll, describe, it, expect, vi } from "vitest";
 import type { AccountInfo, Query, SDKMessage, query, resolveSettings } from "@anthropic-ai/claude-agent-sdk";
 import { AbortError } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentHarnessAttemptParams } from "./host-types.js";
@@ -11,6 +11,14 @@ import { buildClaudeRuntimeEnvironment } from "./auth-guard.js";
 import { assertSettingsEnvironmentMatches, isKnownSubscription, createSdkTransport } from "./sdk-transport.js";
 import { CLAUDE_NATIVE_BASE_URL, CLAUDE_NATIVE_PROVIDER_ID } from "./constants.js";
 import { MAX_REASONING_CHARS } from "./claude-thinking.js";
+// Keep offline resolver/child fixtures independent of runner SDK/config overrides.
+// Production mismatch guards remain intact; only this test worker is sanitized.
+for (const name of Object.keys(process.env)) {
+  if (/^(CLAUDE_|ANTHROPIC_|USE_)/.test(name) || ["LOCALAPPDATA", "APPDATA", "PROGRAMDATA", "XDG_CONFIG_HOME"].includes(name)) {
+    vi.stubEnv(name, undefined);
+  }
+}
+afterAll(() => vi.unstubAllEnvs());
 const env = buildClaudeRuntimeEnvironment(process.env);
 const model = "claude-sonnet-4-6";
 function params(extra: Partial<AgentHarnessAttemptParams> = {}): AgentHarnessAttemptParams {
