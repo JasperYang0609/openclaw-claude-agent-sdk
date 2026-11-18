@@ -1,0 +1,17 @@
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+*.log
+.DS_Store
+.tsconfig.host.generated.json
+logs/
+.hermes/
+records/
+snapshots/
+.state/
+*.sqlite*
+*.db
+*.tgz

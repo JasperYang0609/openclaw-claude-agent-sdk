@@ -1,0 +1,4 @@
+# Install scripts are disabled in the documented frozen-install workflow.
+allowBuilds:
+  esbuild: true
+  openclaw: false

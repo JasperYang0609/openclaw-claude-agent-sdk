@@ -1,0 +1,21 @@
+{
+  "id": "ansai-claude-native",
+  "name": "ansai Claude native runtime",
+  "description": "Fail-closed Claude Agent SDK harness using Claude subscription OAuth.",
+  "version": "0.1.0",
+  "providers": [
+    "ansai-claude-native"
+  ],
+  "activation": {
+    "onStartup": false,
+    "onAgentHarnesses": [
+      "ansai-claude-native"
+    ]
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  },
+  "providerCatalogEntry": "./dist/provider-discovery.js"
+}

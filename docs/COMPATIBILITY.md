@@ -1,0 +1,71 @@
+# Compatibility and verification limits
+
+## Experimental, version-bound integration
+
+This repository is not a drop-in plugin for arbitrary OpenClaw versions. The
+adapter needs custom public host capabilities in a patched **OpenClaw
+2026.10.5**. A matching version string alone is insufficient. Follow `INSTALL.md`
+and do not bypass a failed capability check.
+
+- **Live runtime platform:** macOS on Apple Silicon (`darwin-arm64`) only. The
+  executable resolver and preflight explicitly select that platform. Linux,
+  Windows and Intel macOS live execution are unsupported by this release.
+- **Claude Agent SDK:** exactly `0.3.198`.
+- **Bundled native runtime:** exactly `2.1.198`, with the code-owned SHA-256 pins
+  in `src/sdk-preflight.ts`. This project does not ship the native executable.
+- **Authentication:** existing native Claude Pro/Max subscription login. The
+  complete native preflight rejects API keys, token/provider environment
+  overrides, account mismatch and unsupported managed/remote policy sources.
+  A lower-level unit helper accepting a token-shaped fixture does not mean that
+  route is enabled by the live preflight.
+- **Policy:** do not remove organization policy files to make this adapter run.
+  A managed environment is unsupported; use an approved integration instead.
+- **Entitlement:** catalog presence does not establish account access. Account
+  limits, required credits and vendor terms still apply. Nothing here enables
+  extra usage or purchases credits.
+
+## Catalog versus actual acceptance
+
+The pinned registry declares `claude-sonnet-4-6`, `claude-opus-5`,
+`claude-fable-5` and `claude-sonnet-5-5`. These are version-bound registry entries,
+not a promise that every account or native client can execute each one.
+
+Sonnet and Opus have maintainer-environment execution evidence. Fable has **not**
+passed acceptance: the observed account required additional usage credits and
+further attempts were stopped. Sonnet 5.5 is not claimed as accepted on this
+pinned native client. Do not infer live availability from catalog tests.
+
+For Sonnet 4.6 the profile exposes `off`, `minimal` (a low compatibility alias),
+`low`, `medium`, `high`, `max`, and `adaptive`. Other declared models expose
+`low`, `medium`, `high`, `xhigh`, and `max`, with `high` as the default and no
+`off` option. Effort mapping and public reasoning-summary presentation are
+separate contracts.
+
+## What the evidence means
+
+The offline suite covers runtime guards, host-only tool transport, canonical
+history projection, image/effort mapping, error handling and cancellation
+fixtures. A mocked SDK result is not a live vendor call or a fresh UI signoff.
+
+The maintainer deployment also completed ordinary retained-context tool turns
+without a follow-up message to wake the previous turn. This is bounded evidence,
+not a universal latency benchmark, an always-warm resume guarantee, or proof
+that the public export works in every environment.
+
+Still awaiting complete live acceptance:
+
+- typing/status visibility and every thinking/public-summary presentation mode;
+- manual approval, denial and cancellation across actual user interfaces;
+- raw current-image-byte transport (host image-to-text extraction is a separate
+  path and must not be mistaken for proof of native vision);
+- long-context behavior, process-restart recovery and cross-process continuity;
+- all quota/error branches under real vendor responses;
+- platform/runtime combinations beyond the exact pinned environment.
+
+Historical images are not silently rehydrated by the adapter. Account, source,
+policy and canonical-history mismatch can correctly force a cold request or a
+rejection. Retaining an SDK session ID alone never grants resume authority.
+
+The local optional reply-footer customization is not a required part of this
+plugin. The adapter reports context capacity through the host contract; a host's
+own UI formatter remains responsible for displaying it accurately.
