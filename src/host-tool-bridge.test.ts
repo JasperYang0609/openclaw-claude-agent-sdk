@@ -40,7 +40,7 @@ describe("lossless host-only in-process MCP bridge", () => {
   it("narrows list, exact SDK permission and invocation together after a host prompt restriction", async () => {
     const invoke = vi.fn<InvokeHostTool>(); const bridge = await setup(invoke).make();
     try { bridge.restrict([]); expect(bridge.schemas).toEqual([]); expect(bridge.allowedTools).toEqual([]);
-      expect(await bridge.canUseTool("mcp__openclaw_host__host_echo", {}, { signal: new AbortController().signal, toolUseID: "restricted" })).toMatchObject({ behavior: "deny" });
+      expect(await bridge.canUseTool("mcp__openclaw_host__host_echo", {}, { signal: new AbortController().signal, toolUseID: "restricted", requestId: "permission-restricted" })).toMatchObject({ behavior: "deny" });
       await expect(bridge.call("host_echo", {}, "restricted")).rejects.toThrow("not in this admitted"); expect(invoke).not.toHaveBeenCalled();
     } finally { await bridge.close(); }
   });

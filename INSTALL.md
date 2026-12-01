@@ -9,6 +9,9 @@ application and scoped host type/declaration checks, **not a full host runtime
 suite, fresh full-host package installation or live Gateway acceptance**.
 
 Do not replace a working production Gateway merely to try this repository.
+The SDK `0.3.328` candidate has not been deployed or live-accepted; the original
+public-export host reconstruction evidence below is historical. See
+`docs/VERIFICATION.md` for the separate SDK-only offline checks.
 Use a disposable checkout and test profile. Read the authentication restrictions
 in `THIRD_PARTY_NOTICES.md` before any live account use.
 
@@ -30,7 +33,7 @@ pnpm test
 ```
 
 Use a clean shell without Anthropic/provider credential overrides. The fixed
-lockfile keeps SDK `0.3.198` and direct MCP SDK `1.29.0`; do not run an upgrade
+lockfile keeps SDK `0.3.328` and direct MCP SDK `1.29.0`; do not run an upgrade
 command to silence a compatibility failure. Dependency install scripts are
 intentionally disabled in this plugin workflow.
 

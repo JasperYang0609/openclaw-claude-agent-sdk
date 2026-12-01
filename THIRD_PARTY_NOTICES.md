@@ -15,7 +15,7 @@ Upstream: https://github.com/openclaw/openclaw
 
 ## Claude Agent SDK and native runtime
 
-`@anthropic-ai/claude-agent-sdk@0.3.198` and its bundled native executable are
+`@anthropic-ai/claude-agent-sdk@0.3.328` and its bundled native executable are
 **not covered by this project's MIT license**. Their package license states:
 
 > © Anthropic PBC. All rights reserved. Use is subject to the Legal Agreements

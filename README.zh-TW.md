@@ -12,7 +12,7 @@ Claude Agent SDK 執行，同時把對話紀錄、工具、權限、核准與最
 
 - 需要本 repo 的 OpenClaw **2026.10.5 host patch**；版本號相同不代表具備必要能力。
 - 實際 native 執行僅支援 **macOS Apple Silicon**。
-- 固定 SDK **0.3.198**、native runtime **2.1.198** 與對應雜湊；不移除安全檢查來支援其他版本。
+- 固定 SDK **0.3.328**、native runtime **2.1.328** 與對應雜湊；不移除安全檢查來支援其他版本。
 - 這份實作使用已存在的 native subscription login；沒有實作 API-key 路線。
 - **技術可執行不等於取得產品整合授權。** Anthropic 對第三方產品提供 claude.ai
   登入／訂閱額度有限制；請先讀 [第三方授權與條款](THIRD_PARTY_NOTICES.md)。
@@ -44,6 +44,10 @@ pnpm test
 所需的新 host contract。建置與安裝請照 [INSTALL.md](INSTALL.md)，不要直接改正式服務。
 
 ## 尚未全面驗收
+
+SDK 0.3.328 是已做離線驗證的升級候選，尚未部署或完成真實帳號、對話與工具
+驗收。舊版的實際執行證據不會自動成為新版通過證明；Pro/Max 身分等值檢查
+仍採 fail-closed，不接受未證實的方案顯示名稱別名。
 
 Fable 仍有帳號額度／付費限制，不能宣稱可用。輸入中提示、各種公開思考摘要、
 真人核准／拒絕／取消、原始圖片 bytes、長對話與重啟續接，也尚未全部完成實際
