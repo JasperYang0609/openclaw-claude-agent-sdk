@@ -5,6 +5,7 @@ import { assertProjectedTextMedia, currentTurnContent, projectCurrentImages } fr
 import { prepareHostTurnBridge, supportsHostConfiguredMcp } from "./host-turn.js";
 import { query, resolveSettings, type Options, type Query, type SDKUserMessage } from "@anthropic-ai/claude-agent-sdk";
 import { prepareSdkPreflight, consumeSdkPreflight, verifySdkPreflightAccount, verifiedSdkSpawn, verifiedNativeAccountIdentityFingerprint, type VerifiedSdkPreflight } from "./sdk-preflight.js";
+import { hasPinnedPrivacyPlugin, NATIVE_ISOLATION_SETTINGS } from "./native-isolation.js";
 import { buildClaudeHostContext, projectCanonicalHistory, type HistoryCheckpoint, type HostContextDependencies } from "./host-context.js";
 import { ClaudeNativeError } from "./errors.js";
 import { ClaudeNativeSdkError, ClaudeNativeSettledError, sdkAssistantFailure, sdkIteratorFailure, sdkResultFailure, type ClaudeSdkFailureCode } from "./sdk-errors.js";
@@ -212,7 +213,7 @@ export function createSdkTransport(config: SdkTransportOptions): ClaudeRuntimeTr
           pathToClaudeCodeExecutable: config.executable,
           ...(proof ? { extraArgs: { "safe-mode": null, "disable-slash-commands": null }, spawnClaudeCodeProcess: verifiedSdkSpawn(proof, scope, assertCurrent) } : {}),
           model, cwd: params.workspaceDir, env: safeEnv,
-          settingSources: [], settings: { disableAllHooks: true, autoMemoryEnabled: false },
+          settingSources: [], settings: NATIVE_ISOLATION_SETTINGS,
           tools: [], allowedTools: bridge?.allowedTools ?? [],
           ...(bridge ? {} : { disallowedTools: ["*"] }),
           mcpServers: bridge ? { openclaw_host: bridge.server } : {}, strictMcpConfig: true,
@@ -270,7 +271,7 @@ export function createSdkTransport(config: SdkTransportOptions): ClaudeRuntimeTr
           }
           if (msg.type === "system" && msg.subtype === "init") {
             if (msg.apiKeySource !== "none" || msg.model !== model || msg.tools.some((name: string) => !bridge?.allowedTools.includes(name)) ||
-                (bridge ? msg.mcp_servers.length !== 1 || msg.mcp_servers[0]?.name !== "openclaw_host" || msg.mcp_servers[0]?.status !== "connected" : msg.mcp_servers.length !== 0) || msg.plugins.length || msg.skills.length) throw blocked("SDK initialization violated isolation or model route: " + JSON.stringify({ sourceNone: msg.apiKeySource === "none", modelMatches: msg.model === model, tools: msg.tools.length, mcp: msg.mcp_servers.length, plugins: msg.plugins.length, skills: msg.skills.length }), !dispatched);
+                (bridge ? msg.mcp_servers.length !== 1 || msg.mcp_servers[0]?.name !== "openclaw_host" || msg.mcp_servers[0]?.status !== "connected" : msg.mcp_servers.length !== 0) || !hasPinnedPrivacyPlugin(msg.plugins) || msg.skills.length) throw blocked("SDK initialization violated isolation or model route: " + JSON.stringify({ sourceNone: msg.apiKeySource === "none", modelMatches: msg.model === model, tools: msg.tools.length, mcp: msg.mcp_servers.length, plugins: Array.isArray(msg.plugins) ? msg.plugins.length : null, skills: msg.skills.length }), !dispatched);
             sessionId = msg.session_id; init = true;
           } else if (msg.type === "stream_event" && msg.event.type === "message_start") {
             if (!init) throw blocked("SDK stream arrived before initialization", false);

@@ -2,6 +2,9 @@ import { AbortError, type SDKAssistantMessageError } from "@anthropic-ai/claude-
 import { ClaudeNativeError } from "./errors.js";
 
 const failureMessages = {
+  account_on_hold: "Claude reports that the account is on hold. Review the account status before another attempt; verify completed actions first.",
+  verification_required: "Claude requires account verification. Complete verification through the native account flow before another attempt; verify completed actions first.",
+  cloud_credential_error: "Claude reported a cloud credential failure on a subscription-only route. Review the native account and provider configuration; verify completed actions first.",
   not_logged_in: "Claude subscription authentication failed. Check the native login before another attempt.",
   subscription_unavailable: "The current organization does not permit this Claude subscription route.",
   usage_limited: "Claude subscription usage is unavailable. Check the subscription allowance before another attempt.",
@@ -52,6 +55,8 @@ export class ClaudeNativeSettledError extends Error {
 }
 
 const assistantCodes = {
+  account_on_hold: "account_on_hold", verification_required: "verification_required",
+  cloud_credential_error: "cloud_credential_error",
   authentication_failed: "not_logged_in", oauth_org_not_allowed: "subscription_unavailable",
   billing_error: "usage_limited", rate_limit: "rate_limited", overloaded: "busy",
   invalid_request: "invalid_request", model_not_found: "model_not_found",
@@ -92,7 +97,7 @@ export function sdkResultFailure(result: unknown, sessionId: string | undefined,
       case "blocking_limit": code = "usage_limited"; break;
       case "image_error": code = "invalid_request"; break;
       case "aborted_streaming": case "aborted_tools": code = "cancelled"; break;
-      case undefined: case "model_error": code = assistantCode ?? "unknown"; break;
+      case undefined: case "model_error": case "api_error": code = assistantCode ?? "unknown"; break;
       // A safety breaker / unfamiliar reason is not evidence of rate or quota.
     }
   }

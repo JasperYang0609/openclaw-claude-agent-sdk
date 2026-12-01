@@ -8,11 +8,14 @@ import { createRequire } from 'node:module';
 import type { AccountInfo, Options } from '@anthropic-ai/claude-agent-sdk';
 import { buildClaudeRuntimeEnvironment } from './auth-guard.js';
 import { ClaudeNativeError } from './errors.js';
+import { NATIVE_ISOLATION_SETTINGS } from './native-isolation.js';
 
-// The SDK package's own manifest and installed primary source were inspected.
-export const PINNED_RUNTIME = Object.freeze({ sdkVersion: '0.3.198', nativeVersion: '2.1.198',
-  nativeSha256: 'ab6f7ee109816ede414f7c285446633f805b623aa609f425609a64266451d61e',
-  sdkSha256: 'd723b9c4c4c7fa3ab6c175e11cbea578d7a36c84c6e20f49fdf15ef9f32fa1aa' });
+// The root sdk.mjs is self-contained: AST and real pre-spawn module-load checks
+// find no local imports. The separate /core export has split chunks; this adapter
+// does not import it. Re-audit the executable graph on every SDK repin.
+export const PINNED_RUNTIME = Object.freeze({ sdkVersion: '0.3.328', nativeVersion: '2.1.328',
+  nativeSha256: 'e85547190ef8cd983033ba61b17194045a6fea00035da349efeabed86badacc9',
+  sdkSha256: '0bd891da0735054d2b85252803830d3f650e92e62c13b321ea104905b1c15e21' });
 function deny(message: string): never { throw new ClaudeNativeError({ code: 'approval_denied', message, preDispatch: true }); }
 const fingerprint = (v: NodeJS.ProcessEnv) => JSON.stringify(v, Object.keys(v).sort());
 export function bundledExecutable(): string {
@@ -32,8 +35,10 @@ export function closedSdkEnvironment(input: NodeJS.ProcessEnv): NodeJS.ProcessEn
   if (input.HOME !== homedir() || input.USER !== userInfo().username || input.LOGNAME !== userInfo().username) deny('Native credential-store identity environment mismatch');
   const env = Object.fromEntries(Object.entries(buildClaudeRuntimeEnvironment(input)).filter(([k]) => ['HOME','USER','LOGNAME','PATH','TMPDIR','TMP','TEMP','LANG','LC_ALL','SHELL'].includes(k)));
   // Match the SDK's normal entrypoint; NEVER local-agent or remote_cowork.
+  // Suppress native tools outside the host-admitted inventory at this sealed owner.
   return { ...env, CLAUDE_CODE_ENTRYPOINT: 'sdk-ts', CLAUDE_AGENT_SDK_VERSION: PINNED_RUNTIME.sdkVersion,
-    NoDefaultCurrentDirectoryInExePath: '1' };
+    CLAUDE_CODE_DISABLE_ADVISOR_TOOL: '1', ENABLE_TOOL_SEARCH: 'false',
+    CLAUDE_CODE_SDK_READS_SESSION_STATE: '1', NoDefaultCurrentDirectoryInExePath: '1' };
 }
 function absent(path: string): void {
   try { lstatSync(path); } catch (e) { if ((e as NodeJS.ErrnoException).code === 'ENOENT') return; deny('Policy source cannot be inspected'); }
@@ -74,7 +79,7 @@ export function assertNoLegacyGlobalEnvironment(home: string): void {
   } finally { if (fd !== undefined) closeSync(fd); }
 }
 export function validateNativeStatus(status: Record<string, unknown>): void {
-  // Exact Bpm native2.1.198: apiKeySource omitted iff selected source is none AND explicit API env absent.
+  // Native canonical auth status: apiKeySource omitted iff selected source is none AND explicit API env absent.
   // Pro/Max are naturally ineligible for remote enterprise policy in DQ(); no policy suppression.
   if (!status || status.loggedIn !== true || status.authMethod !== 'claude.ai' || status.apiProvider !== 'firstParty' ||
       Object.hasOwn(status, 'apiKeySource') || !['pro','max'].includes(String(status.subscriptionType).toLowerCase()) ||
@@ -104,10 +109,12 @@ export async function prepareSdkPreflight(input: { executable: string; cwd: stri
   if (process.platform !== 'darwin' || process.arch !== 'arm64') deny('Pinned preflight supports macOS arm64 only');
   const executable = realpathSync(input.executable), cwd = realpathSync(input.cwd), env = closedSdkEnvironment(input.env), sdk = hashes(executable);
   assertNoPolicySources(homedir(), userInfo().username); assertNoLegacyGlobalEnvironment(homedir());
-  const code = 'import {resolveSettings} from ' + JSON.stringify(pathToFileURL(sdk).href) + '; const s=await resolveSettings({cwd:process.cwd(),settingSources:[]}); if(Object.keys(s.effective).length || s.sources.some(x=>Object.keys(x.settings).length)) process.exit(2); console.log("EMPTY");';
+  // Missing/failed machine-policy reads are not evidence of empty settings.
+  // Keep explicit managed-source guards too: didNotLoad=false is not policy absence.
+  const code = 'import {resolveSettings} from ' + JSON.stringify(pathToFileURL(sdk).href) + '; const s=await resolveSettings({cwd:process.cwd(),settingSources:[]}); if(s.machinePolicy?.didNotLoad !== false || Object.keys(s.effective).length || s.sources.some(x=>Object.keys(x.settings).length)) process.exit(2); console.log("EMPTY");';
   if ((await boundedRun(process.execPath, ['--input-type=module','-e',code], cwd, env, input.signal)).trim() !== 'EMPTY') deny('Settings resolver did not attest empty tiers');
   assertNoLegacyGlobalEnvironment(homedir());
-  const raw = await boundedRun(executable, ['--setting-sources=', '--safe-mode', '--settings', '{"disableAllHooks":true,"autoMemoryEnabled":false}', 'auth','status'], cwd, env, input.signal);
+  const raw = await boundedRun(executable, ['--setting-sources=', '--safe-mode', '--settings', JSON.stringify(NATIVE_ISOLATION_SETTINGS), 'auth','status'], cwd, env, input.signal);
   const status = parseNativeStatus(raw); validateNativeStatus(status);
   assertNoPolicySources(homedir(), userInfo().username); assertNoLegacyGlobalEnvironment(homedir());
   const proof = Object.freeze({}) as VerifiedSdkPreflight;

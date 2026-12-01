@@ -27,7 +27,7 @@ test('public metadata has one host version and preserves pinned runtime dependen
   assert.equal(pkg.license, 'MIT');
   assert.equal(pkg.devDependencies.openclaw, '2026.10.5');
   assert.equal(pkg.peerDependencies.openclaw, '2026.10.5');
-  assert.equal(pkg.dependencies['@anthropic-ai/claude-agent-sdk'], '0.3.198');
+  assert.equal(pkg.dependencies['@anthropic-ai/claude-agent-sdk'], '0.3.328');
   assert.equal(pkg.dependencies['@modelcontextprotocol/sdk'], '1.29.0');
   assert.equal(pkg.repository.url, 'git+https://github.com/JasperYang0609/openclaw-claude-agent-sdk.git');
   assert.match(pkg.engines.node, /24\.16\.0/);

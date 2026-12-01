@@ -51,7 +51,7 @@ if (!process.env.OPENCLAW_PACKAGE_TEST_CHILD) {
       assert.equal(manifest.openclaw.compat.pluginApi, hostVersion);
       assert.equal(manifest.openclaw.build.openclawVersion, hostVersion);
       assert.equal(manifest.peerDependencies.openclaw, hostVersion);
-      assert.deepEqual(manifest.dependencies, { '@anthropic-ai/claude-agent-sdk': '0.3.198', '@modelcontextprotocol/sdk': '1.29.0' });
+      assert.deepEqual(manifest.dependencies, { '@anthropic-ai/claude-agent-sdk': '0.3.328', '@modelcontextprotocol/sdk': '1.29.0' });
       assert.deepEqual(manifest.openclaw.extensions, ['./index.ts']);
       assert.equal(existsSync(join(packageDir, 'index.ts')), false);
       for (const required of ['dist/index.js', 'dist/provider-discovery.js', 'dist/provider-policy-api.js', 'dist/src/host-turn.js', 'dist/src/sdk-transport.js', 'openclaw.plugin.json']) assert.ok(existsSync(join(packageDir, required)), required);

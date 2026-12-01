@@ -4,7 +4,7 @@ import { testHostCapabilities } from "./test-host-context.js";
 import type { AgentMessage, AnyAgentTool } from "openclaw/plugin-sdk/agent-harness-runtime";
 import { hostContextDependencies as contextDependencies } from "./test-host-context.js";
 import { afterAll, describe, it, expect, vi } from "vitest";
-import type { AccountInfo, Query, SDKMessage, query, resolveSettings } from "@anthropic-ai/claude-agent-sdk";
+import type { AccountInfo, Query, SDKMessage, SDKSystemMessage, SDKResultSuccess, SDKResultError, SDKAssistantMessage, SDKAssistantMessageError, query, resolveSettings } from "@anthropic-ai/claude-agent-sdk";
 import { AbortError } from "@anthropic-ai/claude-agent-sdk";
 import type { AgentHarnessAttemptParams } from "./host-types.js";
 import { buildClaudeRuntimeEnvironment } from "./auth-guard.js";
@@ -29,8 +29,29 @@ function params(extra: Partial<AgentHarnessAttemptParams> = {}): AgentHarnessAtt
       bindModelExecution: () => ({ signal: new AbortController().signal, assertCurrent() {}, release() {} }) },
     ...extra } as AgentHarnessAttemptParams;
 }
-const init = { type: "system", subtype: "init", apiKeySource: "none", model, tools: [], mcp_servers: [], plugins: [], skills: [], session_id: "native-1" };
-const success = { type: "result", subtype: "success", is_error: false, result: "OK", session_id: "native-1", usage: { input_tokens: 2, output_tokens: 1 } };
+// Native 2.1.328 emits source at runtime although SDKSystemMessage omits it.
+const privacyPlugin = { name: "cc-plugin-privacy", path: "builtin", source: "cc-plugin-privacy@builtin" };
+const init: SDKSystemMessage = { type: "system", subtype: "init", apiKeySource: "none", model,
+  tools: [], mcp_servers: [], plugins: [privacyPlugin], skills: [], session_id: "native-1",
+  claude_code_version: "2.1.328", cwd: "/fixture", permissionMode: "dontAsk", slash_commands: [],
+  output_style: "default", uuid: "00000000-0000-4000-8000-000000000001" };
+const success: SDKResultSuccess = { type: "result", subtype: "success", is_error: false, result: "OK", session_id: "native-1",
+  duration_ms: 1, duration_api_ms: 1, num_turns: 1, stop_reason: "end_turn", total_cost_usd: 0,
+  modelUsage: {}, permission_denials: [], uuid: "00000000-0000-4000-8000-000000000002",
+  usage: { input_tokens: 2, output_tokens: 1, cache_creation_input_tokens: 0, cache_read_input_tokens: 0,
+    cache_creation: { ephemeral_1h_input_tokens: 0, ephemeral_5m_input_tokens: 0 },
+    server_tool_use: { web_fetch_requests: 0, web_search_requests: 0 }, iterations: [],
+    inference_geo: "not_available", service_tier: "standard", speed: "standard",
+    output_tokens_details: { thinking_tokens: 0 }, fallback_credit: null } };
+function assistantError(error: SDKAssistantMessageError): SDKAssistantMessage {
+  return { type: "assistant", parent_tool_use_id: null, session_id: "native-1", error,
+    uuid: "00000000-0000-4000-8000-000000000003", message: {
+      id: "msg-fixture", type: "message", role: "assistant", model,
+      content: [{ type: "text", text: "PRIVATE_PROVIDER_BODY", citations: null }],
+      usage: success.usage, container: null, context_management: null, diagnostics: null,
+      stop_details: null, stop_reason: "end_turn", stop_sequence: null,
+    } };
+}
 const summaryEvents = () => [
   { type: "stream_event", parent_tool_use_id: null, event: { type: "message_start" } },
   { type: "stream_event", parent_tool_use_id: null, event: { type: "content_block_start", index: 0, content_block: { type: "thinking", thinking: "", signature: "" } } },
@@ -58,6 +79,73 @@ function fixture(messages: unknown[] = [init, { type: "stream_event", event: { t
   const transport = createSdkTransport({ executable: "/test/claude", model, ...(models ? { models } : {}), fixtureAccountIdentity: "fixture-account-equality", contextDependencies, query: q, resolveSettings: vi.fn(async () => ({ effective: {}, sources: [], provenance: {} })) });
   return { transport, q, close, submitted: () => submitted, submittedInputs, options: () => options };
 }
+describe("pinned native plugin isolation", () => {
+  it("supplies only fixed three-off privacy-on settings at the query boundary", async () => {
+    // An empty stream isolates query-option ownership from init admission.
+    const f = fixture([]);
+    await expect(f.transport.runAttempt({ params: params(), env })).rejects.toMatchObject({ preDispatch: false });
+    expect(f.options()?.settings).toEqual({ disableAllHooks: true, autoMemoryEnabled: false,
+      enabledPlugins: {
+        "cc-plugin-agents-md@builtin": false,
+        "cc-plugin-telemetry@builtin": false,
+        "cc-plugin-plugin-authoring@builtin": false,
+        "cc-plugin-privacy@builtin": true,
+      } });
+  });
+  it("keeps code-owned settings and plugin decisions immutable", async () => {
+    const f = fixture([]);
+    await expect(f.transport.runAttempt({ params: params(), env })).rejects.toMatchObject({ preDispatch: false });
+    const settings = f.options()?.settings;
+    expect(typeof settings).toBe("object");
+    expect(Object.isFrozen(settings)).toBe(true);
+    expect(Object.isFrozen((settings as { enabledPlugins: object }).enabledPlugins)).toBe(true);
+  });
+  it("accepts exactly the pinned privacy singleton through terminal settlement", async () => {
+    const f = fixture([init, success]);
+    const out = await f.transport.runAttempt({ params: params(), env });
+    expect(out.result).toMatchObject({ terminal: { kind: "ok" }, assistantTexts: ["OK"] });
+    expect(f.close).toHaveBeenCalledOnce();
+  });
+  it.each([
+    ["empty", []], ["missing", undefined], ["null", null],
+    ["non-array object", { 0: privacyPlugin, length: 1 }], ["non-array string", "privacy"],
+    ["sparse array", new Array(1)], ["null record", [null]], ["primitive record", ["privacy"]], ["array record", [[]]],
+    ["missing name", [{ path: "builtin", source: "cc-plugin-privacy@builtin" }]],
+    ["missing path", [{ name: "cc-plugin-privacy", source: "cc-plugin-privacy@builtin" }]],
+    ["missing source", [{ name: "cc-plugin-privacy", path: "builtin" }]],
+    ["wrong name", [{ ...privacyPlugin, name: "cc-plugin-telemetry" }]],
+    ["wrong path", [{ ...privacyPlugin, path: "/foreign" }]],
+    ["wrong source", [{ ...privacyPlugin, source: "cc-plugin-privacy@foreign" }]],
+    ["malformed source", [{ ...privacyPlugin, source: null }]],
+    ["extra field", [{ ...privacyPlugin, version: "foreign" }]],
+    ["inherited identity", [Object.create(privacyPlugin)]],
+    ["other builtin", [{ name: "cc-plugin-telemetry", path: "builtin", source: "cc-plugin-telemetry@builtin" }]],
+    ["unknown builtin", [{ name: "future-plugin", path: "builtin", source: "future-plugin@builtin" }]],
+    ["duplicate privacy", [privacyPlugin, privacyPlugin]],
+    ["extra foreign", [privacyPlugin, { name: "foreign", path: "/foreign", source: "foreign@market" }]],
+    ["previous four builtins", [privacyPlugin, ...["agents-md", "telemetry", "plugin-authoring"].map(name => ({ name: `cc-plugin-${name}`, path: "builtin", source: `cc-plugin-${name}@builtin` }))]],
+  ])("rejects plugin inventory drift: %s", async (label, plugins) => {
+    const frame: Record<string, unknown> = { ...init, plugins };
+    if (label === "missing") delete frame.plugins;
+    const partial = vi.fn(); const start = vi.fn();
+    const f = fixture([frame, success]);
+    await expect(f.transport.runAttempt({ params: params({ onPartialReply: partial, onAssistantMessageStart: start }), env }))
+      .rejects.toMatchObject({ code: "approval_denied", preDispatch: false, sideEffectsStarted: true });
+    expect(partial).not.toHaveBeenCalled(); expect(start).not.toHaveBeenCalled();
+    expect(f.close).toHaveBeenCalledOnce();
+  });
+  it.each([
+    ["route", { apiKeySource: "foreign" }], ["model", { model: "claude-opus-5" }],
+    ["native tool", { tools: ["Bash"] }], ["deferred tool", { tools: ["DeferredToolPlaceholder"] }],
+    ["foreign MCP", { mcp_servers: [{ name: "foreign", status: "connected" }] }],
+    ["skill", { skills: ["foreign"] }],
+  ])("does not let the privacy singleton excuse %s drift", async (_label, delta) => {
+    const f = fixture([{ ...init, ...(delta as object) }, success]);
+    await expect(f.transport.runAttempt({ params: params(), env }))
+      .rejects.toMatchObject({ code: "approval_denied", preDispatch: false });
+  });
+});
+
 describe("current-runtime multi-model execution", () => {
   const ids = ["claude-sonnet-4-6", "claude-opus-5", "claude-fable-5", "claude-sonnet-5-5"];
   it.each(ids.slice(1))("executes %s through the exact host tool bridge and image projection", async selected => {
@@ -323,14 +411,18 @@ describe("SDK terminal failure classification", () => {
     expect(out.result).toMatchObject({ terminal: { kind: "failed", error: { nativeFailure: { code: "unknown" } } } });
     expect(JSON.stringify(out)).not.toContain("PRIVATE_PROVIDER_BODY");
   });
-  it.each(["cancel", "timeout"])("lets %s during captured settlement outrank a classified provider failure", async mode => {
+  it.each([
+    ['cancel', 'blocking_limit'], ['timeout', 'blocking_limit'],
+    ['cancel', 'api_error'], ['timeout', 'api_error'],
+  ] as const)("lets %s during captured settlement outrank classified %s", async (mode, terminal_reason) => {
     vi.useFakeTimers();
     try {
       const h = fullHost(); const abort = new AbortController(); const read = h.host.readSettledTurnSnapshot!;
       let enter!: () => void; const entered = new Promise<void>(resolve => { enter = resolve; });
       let release!: () => void; const gate = new Promise<void>(resolve => { release = resolve; });
       h.host = { ...h.host, readSettledTurnSnapshot: async () => { enter(); await gate; return read(); } };
-      const f = fixture([init, { ...success, is_error: true, terminal_reason: "blocking_limit" }]);
+      const failure: SDKResultError = { ...success, subtype: 'error_during_execution', is_error: true, terminal_reason, errors: [] };
+      const f = fixture([init, assistantError('account_on_hold'), failure]);
       const pending = f.transport.runAttempt({ params: params({ hostCapabilities: h.host, abortSignal: abort.signal, timeoutMs: 10 }), env });
       await entered;
       if (mode === "cancel") abort.abort(); else await vi.advanceTimersByTimeAsync(11);
@@ -400,6 +492,9 @@ describe("SDK terminal failure classification", () => {
     expect(out.result).toMatchObject({ terminal: { kind: "failed", error: { nativeFailure: { code: "unknown" } } } });
   });
   it.each([
+    ["account_on_hold", "account_on_hold", "Claude reports that the account is on hold. Review the account status before another attempt; verify completed actions first."],
+    ["verification_required", "verification_required", "Claude requires account verification. Complete verification through the native account flow before another attempt; verify completed actions first."],
+    ["cloud_credential_error", "cloud_credential_error", "Claude reported a cloud credential failure on a subscription-only route. Review the native account and provider configuration; verify completed actions first."],
     ["authentication_failed", "not_logged_in", "Claude subscription authentication failed. Check the native login before another attempt."],
     ["oauth_org_not_allowed", "subscription_unavailable", "The current organization does not permit this Claude subscription route."],
     ["billing_error", "usage_limited", "Claude subscription usage is unavailable. Check the subscription allowance before another attempt."],
@@ -422,6 +517,41 @@ describe("SDK terminal failure classification", () => {
       replayMetadata: { replaySafe: false, hadPotentialSideEffects: true }, errorPresentation: { message } });
     expect(JSON.stringify(out)).not.toContain("PRIVATE_PROVIDER_BODY");
     expect(h.host.appendAssistantMessage).not.toHaveBeenCalled(); expect(f.q).toHaveBeenCalledOnce();
+  });
+  it.each([
+    ["account_on_hold", "account_on_hold"], ["verification_required", "verification_required"],
+    ["cloud_credential_error", "cloud_credential_error"], ["authentication_failed", "not_logged_in"],
+    ["rate_limit", "rate_limited"],
+  ] as const)("preserves final api_error assistant classification %s without host retry signals", async (error, code) => {
+    const h = fullHost();
+    const terminal: SDKResultError = { ...success, subtype: "error_during_execution", is_error: true,
+      terminal_reason: "api_error", errors: ["PRIVATE_PROVIDER_BODY"] };
+    const f = fixture([init, assistantError(error), terminal]);
+    const out = await f.transport.runAttempt({ params: params({ hostCapabilities: h.host }), env });
+    expect(out.result).toMatchObject({ terminal: { kind: "failed", error: {
+      nativeFailure: { code }, preDispatch: false, sideEffectsStarted: true, retryable: false,
+    } }, assistantTexts: [], replayMetadata: { replaySafe: false, hadPotentialSideEffects: true } });
+    if (!("terminal" in out.result) || out.result.terminal.kind !== "failed") throw Error("Expected failure");
+    expect(String(out.result.terminal.error)).toBe("ClaudeNativeSettledError: SDK attempt failed after dispatch (details withheld)");
+    expect(out.result.terminal.error).not.toHaveProperty("code");
+    expect(out.result.terminal.error).not.toHaveProperty("status");
+    expect(out.result.terminal.error).not.toHaveProperty("cause");
+    expect(JSON.stringify(out)).not.toContain("PRIVATE_PROVIDER_BODY");
+    expect(f.q).toHaveBeenCalledOnce(); expect(h.host.appendAssistantMessage).not.toHaveBeenCalled();
+  });
+  it.each(["api_error", "future_reason"])("keeps unclassified terminal %s unknown", async terminal_reason => {
+    const h = fullHost();
+    const f = fixture([init, ...(terminal_reason === "future_reason" ? [assistantError("account_on_hold")] : []),
+      { ...success, subtype: "error_during_execution", is_error: true, terminal_reason, errors: [] }]);
+    const out = await f.transport.runAttempt({ params: params({ hostCapabilities: h.host }), env });
+    expect(out.result).toMatchObject({ terminal: { kind: "failed", error: { nativeFailure: { code: "unknown" } } } });
+  });
+  it.each(["account_on_hold", "verification_required", "cloud_credential_error"] as const)("permits SDK recovery after transient %s", async error => {
+    const h = fullHost(); const f = fixture([init, assistantError(error), success]);
+    const out = await f.transport.runAttempt({ params: params({ hostCapabilities: h.host }), env });
+    expect(out.result).toMatchObject({ terminal: { kind: "ok" }, assistantTexts: ["OK"] });
+    expect(out.result).not.toHaveProperty("errorPresentation"); expect(f.q).toHaveBeenCalledOnce();
+    expect(JSON.stringify(out)).not.toContain("PRIVATE_PROVIDER_BODY");
   });
   it.each([
     ["Fable 5 requires usage credits. Run /usage-credits to continue or switch models with /model.", "usage_credits_required"],
@@ -950,8 +1080,8 @@ function fullHost() {
 }
 async function invokeBridge(options: NonNullable<Parameters<typeof query>[0]["options"]>, value = "allow") {
  expect(options.tools).toEqual([]); expect(options.disallowedTools).toBeUndefined();
- expect(await options.canUseTool!("Bash", {}, { signal: new AbortController().signal, toolUseID: "native-denied" })).toMatchObject({ behavior: "deny" });
- const permission = await options.canUseTool!("mcp__openclaw_host__host_echo", { value }, { signal: new AbortController().signal, toolUseID: "host-allowed" });
+ expect(await options.canUseTool!("Bash", {}, { signal: new AbortController().signal, toolUseID: "native-denied", requestId: "permission-native" })).toMatchObject({ behavior: "deny" });
+ const permission = await options.canUseTool!("mcp__openclaw_host__host_echo", { value }, { signal: new AbortController().signal, toolUseID: "host-allowed", requestId: "permission-host" });
  expect(permission).toMatchObject({ behavior: "allow" });
  const server = options.mcpServers?.openclaw_host;
  if (!server || server.type !== "sdk") throw Error("Actual SDK MCP server required");
@@ -1044,7 +1174,7 @@ describe("configured MCP stays behind the host-owned bridge", () => {
   const h = fullHost(); h.host = Object.assign({ ...h.host }, { supportsConfiguredMcpTools: true as const });
   const f = fixture([{ ...init, mcp_servers: [{ name: "openclaw_host", status: "connected" }] }, success], undefined, async options => {
    expect(options.allowedTools).toEqual([]);
-   expect(await options.canUseTool!("mcp__openclaw_host__host_echo", {}, { signal: new AbortController().signal, toolUseID: "denied" }))
+   expect(await options.canUseTool!("mcp__openclaw_host__host_echo", {}, { signal: new AbortController().signal, toolUseID: "denied", requestId: "permission-denied" }))
     .toMatchObject({ behavior: "deny" });
   });
   const out = await f.transport.runAttempt({ params: params({ disableTools: false, hostCapabilities: h.host, toolsAllow: [] }), env });

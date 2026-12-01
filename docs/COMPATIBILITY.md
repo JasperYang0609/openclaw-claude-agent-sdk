@@ -10,8 +10,8 @@ and do not bypass a failed capability check.
 - **Live runtime platform:** macOS on Apple Silicon (`darwin-arm64`) only. The
   executable resolver and preflight explicitly select that platform. Linux,
   Windows and Intel macOS live execution are unsupported by this release.
-- **Claude Agent SDK:** exactly `0.3.198`.
-- **Bundled native runtime:** exactly `2.1.198`, with the code-owned SHA-256 pins
+- **Claude Agent SDK:** exactly `0.3.328`.
+- **Bundled native runtime:** exactly `2.1.328`, with the code-owned SHA-256 pins
   in `src/sdk-preflight.ts`. This project does not ship the native executable.
 - **Authentication:** existing native Claude Pro/Max subscription login. The
   complete native preflight rejects API keys, token/provider environment
@@ -24,16 +24,56 @@ and do not bypass a failed capability check.
   limits, required credits and vendor terms still apply. Nothing here enables
   extra usage or purchases credits.
 
+## SDK-only upgrade candidate
+
+SDK `0.3.328` / native `2.1.328` is an offline-verified adapter candidate, not
+a deployed or live-accepted upgrade. OpenClaw `2026.10.5`, its existing patches,
+the model catalog/defaults, permissions, source authority and retry policy stay
+unchanged. No extra usage credits are enabled.
+
+The root `sdk.mjs` is a self-contained bundle: its parsed import graph and an
+intercepted real SDK startup load no local chunks. The separate `/core` export
+has split chunks but is not used here. The root executable bytes and matching
+native binary remain SHA-256 pinned; importing another entrypoint requires a new
+graph audit and pins for all code it executes.
+
+`CLAUDE_CODE_SDK_READS_SESSION_STATE=1` is adapter-owned, never a caller override.
+The same sealed environment fixes `CLAUDE_CODE_DISABLE_ADVISOR_TOOL=1` and
+`ENABLE_TOOL_SEARCH=false`; caller `CLAUDE_*` overrides still reject and spawn
+requires exact environment equality.
+
+Preflight and transport share code-owned flag settings that explicitly disable
+`cc-plugin-agents-md@builtin`, `cc-plugin-telemetry@builtin`, and
+`cc-plugin-plugin-authoring@builtin`, while keeping `cc-plugin-privacy@builtin`
+enabled. Privacy adds native denials, including for MCP tools; it is not disabled
+or treated as inert metadata. This does not claim all native telemetry is off.
+The former empty-plugin init check is deliberately replaced by exact singleton
+admission of `{name:"cc-plugin-privacy",path:"builtin",source:"cc-plugin-privacy@builtin"}`.
+Missing, empty, duplicate, extra, malformed or any other builtin inventory rejects.
+This is not a generic builtin allowlist; exact SDK/native pins and all other
+route, tool, MCP, skill, account and policy guards remain prerequisites.
+
+Preflight requires `machinePolicy.didNotLoad === false` as well as empty settings
+and the existing independent managed-policy-source checks. Missing or failed
+policy attestation fails closed; `false` alone does not prove policy absence.
+
+Native canonical Pro/Max and SDK account equality remain mandatory. The newer
+native client can return a plan display name; an unproven alias is still rejected,
+not treated as entitlement. Real current-account, conversation and host-tool
+acceptance remain pending. Offline account observations are synthetic.
+
 ## Catalog versus actual acceptance
 
 The pinned registry declares `claude-sonnet-4-6`, `claude-opus-5`,
 `claude-fable-5` and `claude-sonnet-5-5`. These are version-bound registry entries,
 not a promise that every account or native client can execute each one.
 
-Sonnet and Opus have maintainer-environment execution evidence. Fable has **not**
+Sonnet and Opus have historical maintainer-environment execution evidence with
+SDK `0.3.198` / native `2.1.198`, not fresh acceptance of this candidate. Fable has **not**
 passed acceptance: the observed account required additional usage credits and
 further attempts were stopped. Sonnet 5.5 is not claimed as accepted on this
-pinned native client. Do not infer live availability from catalog tests.
+previously pinned native client; the upgrade does not establish acceptance.
+Do not infer live availability from catalog tests.
 
 For Sonnet 4.6 the profile exposes `off`, `minimal` (a low compatibility alias),
 `low`, `medium`, `high`, `max`, and `adaptive`. Other declared models expose
@@ -47,7 +87,7 @@ The offline suite covers runtime guards, host-only tool transport, canonical
 history projection, image/effort mapping, error handling and cancellation
 fixtures. A mocked SDK result is not a live vendor call or a fresh UI signoff.
 
-The maintainer deployment also completed ordinary retained-context tool turns
+The previous maintainer deployment also completed ordinary retained-context tool turns
 without a follow-up message to wake the previous turn. This is bounded evidence,
 not a universal latency benchmark, an always-warm resume guarantee, or proof
 that the public export works in every environment.
