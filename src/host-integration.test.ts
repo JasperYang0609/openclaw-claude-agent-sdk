@@ -91,11 +91,11 @@ describe("public host context projection", () => {
   });
 });
 
-it("forwards captured prompt authority and heartbeat context without promoting user data", async () => {
+it("forwards captured prompt authority and cron context without promoting user data", async () => {
  const resolve = vi.fn<HostContextDependencies["resolveAgentHarnessBeforePromptBuildResult"]>(async input => {
-  expect(input.toolAuthority?.fingerprint).toBe("captured-authority"); expect(input.ctx.trigger).toBe("heartbeat"); expect(input.bootstrapContextRunKind).toBe("heartbeat");
-  return { prompt: input.prompt + " heartbeat contribution", developerInstructions: String(input.developerInstructions) + " authorized prompt contribution" };
+  expect(input.toolAuthority?.fingerprint).toBe("captured-authority"); expect(input.ctx.trigger).toBe("cron"); expect(input.bootstrapContextRunKind).toBe("cron");
+  return { prompt: input.prompt + " cron contribution", developerInstructions: String(input.developerInstructions) + " authorized prompt contribution" };
  });
- const ctx = await buildClaudeHostContext({...p,trigger:"heartbeat",bootstrapContextRunKind:"heartbeat",toolAuthorityFingerprint:"captured-authority"}, prior, {...hostContextDependencies,resolveAgentHarnessBeforePromptBuildResult:resolve});
- expect(resolve).toHaveBeenCalledOnce(); expect(ctx.systemPrompt).toContain("authorized prompt contribution"); expect(ctx.turnInput).toContain("heartbeat contribution"); expect(ctx.systemPrompt).not.toContain("injected");
+ const ctx = await buildClaudeHostContext({...p,trigger:"cron",bootstrapContextRunKind:"cron",toolAuthorityFingerprint:"captured-authority"}, prior, {...hostContextDependencies,resolveAgentHarnessBeforePromptBuildResult:resolve});
+ expect(resolve).toHaveBeenCalledOnce(); expect(ctx.systemPrompt).toContain("authorized prompt contribution"); expect(ctx.turnInput).toContain("cron contribution"); expect(ctx.systemPrompt).not.toContain("injected");
 });

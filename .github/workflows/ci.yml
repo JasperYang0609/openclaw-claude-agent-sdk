@@ -35,9 +35,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: openclaw/openclaw
-          ref: 1b58cb9a1b4f4353e1add63c8506db4d890962e8
+          ref: c690870c055d6fa0c7b421b5e95ed207b2f79704
           path: .host
       - name: Verify content and applicability (not a live host test)
         run: |
           shasum -a 256 -c patches/SHA256SUMS
-          git -C .host apply --check ../patches/openclaw-2026.10.5.patch
+          git -C .host apply --check ../patches/openclaw-2026.12.3.patch

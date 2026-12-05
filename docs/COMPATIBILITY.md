@@ -4,7 +4,7 @@
 
 This repository is not a drop-in plugin for arbitrary OpenClaw versions. The
 adapter needs custom public host capabilities in a patched **OpenClaw
-2026.10.5**. A matching version string alone is insufficient. Follow `INSTALL.md`
+2026.12.3**. A matching version string alone is insufficient. Follow `INSTALL.md`
 and do not bypass a failed capability check.
 
 - **Live runtime platform:** macOS on Apple Silicon (`darwin-arm64`) only. The
@@ -24,12 +24,14 @@ and do not bypass a failed capability check.
   limits, required credits and vendor terms still apply. Nothing here enables
   extra usage or purchases credits.
 
-## SDK-only upgrade candidate
+## Version-bound compatibility candidate
 
 SDK `0.3.328` / native `2.1.328` is an offline-verified adapter candidate, not
-a deployed or live-accepted upgrade. OpenClaw `2026.10.5`, its existing patches,
-the model catalog/defaults, permissions, source authority and retry policy stay
-unchanged. No extra usage credits are enabled.
+a deployed or live-accepted upgrade. The host integration is rebased onto exact
+OpenClaw `2026.12.3` commit `c690870c055d6fa0c7b421b5e95ed207b2f79704`.
+The model catalog/defaults, permissions, source authority and retry policy remain
+unchanged; retired heartbeat-tool options are no longer forwarded. No extra usage
+credits are enabled. This does not change a running Gateway automatically.
 
 The root `sdk.mjs` is a self-contained bundle: its parsed import graph and an
 intercepted real SDK startup load no local chunks. The separate `/core` export

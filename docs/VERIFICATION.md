@@ -1,5 +1,72 @@
 # Verification scope
 
+## Current OpenClaw 2026.12.3 host-port candidate (not deployed)
+
+Exact host base: `c690870c055d6fa0c7b421b5e95ed207b2f79704`. Validation uses
+Node 24.22.3, plugin pnpm 11.24.0 and host pnpm 12.15.0. Earlier SDK-only or
+2026.10.5 receipts below are historical, not current-host acceptance.
+
+- Portable plugin suite: **515/515**, 15 files; public metadata/archive policy
+  and explicit host selection: **4/4**. SDK/native/privacy behavior is retained.
+- Real host registration, cold static catalog, model setup, prepared auth and
+  final native harness selection pass; **21** malformed transport/auth/policy
+  negative controls remain rejected. No native preflight or inference runs.
+- Native package admission passes, including actual extraction, all archive-byte
+  comparisons, current-version checks, missing runtime rejection, cold discovery
+  isolation and the default pre-install source security scan. **90** files were
+  checked without consent or policy bypass. This is not an actual installation.
+- Stock 2026.12.3 declarations reject the required canonical host APIs. A direct
+  typed probe produces exactly five missing-property diagnostics, one for each
+  required method, while the same probe compiles against the genuine final
+  patched declarations. The full plugin typecheck also passes against that host;
+  stock-host inference cascades are not silently ignored. The retired heartbeat
+  fixture was corrected to cron, not restored in production.
+- Ten-file host integration set before mechanical cleanup: **215/215**, zero
+  skipped, including
+  configured MCP **39/39**, source/workspace/policy boundaries, native route
+  selection and bounded incomplete-turn presentation.
+- Cancellation safety: real defect RED **3** cases; publication-authority RED
+  **1** case; corrected canonical boundary **12/12** and revoked-selection
+  **3/3**. Existing abort/runtime and bound-tool consumers **20/20** also pass.
+- Source and test typechecking use native strict configurations with real
+  repository ambient types; no stub declarations, casts or skipped guards.
+- Patch forward/check application, every resulting file digest and reverse
+  restoration of the pristine upstream tree pass in an isolated Git index.
+  `patches/SHA256SUMS` and `changed-file-hashes.json` identify the delivered bytes.
+
+Final closeout (30 changed paths):
+
+- **22** changed source files pass native lint and format; scoped source and
+  test typechecks pass. No disabled rules, unsafe casts or fake declarations.
+- Cleanup-affected tests: **95/95** across eight files plus **4/4** selected
+  regressions. The latter intentionally filters 137 unrelated cases; this is
+  not a full run of those two files. Unchanged provider proof is retained above.
+- Native `pnpm build` passes once on the frozen production sources (**304.5
+  seconds**); the then-current 29 SHA-256 fingerprints and exact base HEAD
+  remained unchanged during the build. Native UI/build caches were reused where
+  valid. TS7 reports an experimental-API warning, not a failed typecheck.
+- The commit hook required a coherent test-only split afterward: all nine
+  revocation cases moved under the same selection fixture hooks; **9/9** pass
+  (87 unrelated cases intentionally filtered), along with native format, lint,
+  test types and the staged line-cap ratchet. No runtime source changed, and all
+  22 built production-file fingerprints still match the delivered commit.
+- Host source commit: `29cd8209971f4400a7d7548b9a461e2563b2b75c`; its tree is
+  exactly the forward-applied patch tree, and the host checkout is clean.
+- Plugin `pnpm typecheck && pnpm build`, all four public-package cases, real
+  registration, prepared selection and native archive admission pass against
+  that final host. No earlier source-invalidated run is counted as GREEN.
+- Patch SHA-256: `dfda468fc5e8c3cad95e8eab9084fbfda14b0d3dd53b316bce60e3e12015eae0`
+  (169,669 bytes). Forward application, all 30 resulting file hashes and reverse
+  restoration of the exact upstream tree pass.
+- Validated plugin archive SHA-256:
+  `0fb080f8c2cd0735924a4305d3af09a89ce9be3a3a07d824783df77eb3335946`.
+
+No installed host/plugin, Gateway config, login, model pin, production session or
+service was changed. No live inference, deployment, npm publication or remote CI
+success is claimed. Host dependency validation used the existing isolated locked
+checkout, not an independent from-empty installation on every platform.
+
+
 ## SDK 0.3.328 repair candidate (not deployed)
 
 The repair retains test-first RED/GREEN evidence for code-owned advisor/tool-search

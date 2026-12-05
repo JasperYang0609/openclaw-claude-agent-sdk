@@ -28,18 +28,18 @@ if (!process.env.OPENCLAW_PACKAGE_TEST_CHILD) {
   const native = async (file) => import(pathToFileURL(resolve(core, file)).href);
   const runtime = await native('src/plugins/install.runtime.ts');
   const { validatePackagePluginInstallSource } = await native('src/plugins/install-installed-package.ts');
-  const { validateOpenClawPackageInstallCompatibility } = await native('src/plugins/install-shared.ts');
+  const { validateOpenClawPackageInstallCompatibility } = await native('src/plugins/package-compat.ts');
   const { PLUGIN_INSTALL_ERROR_CODE } = await native('src/plugins/install-types.ts');
-  const { parseMinHostVersionRequirement } = await native('src/plugins/min-host-version.ts');
+  const { parseMinHostVersionRequirement, checkMinHostVersion } = await native('src/plugins/min-host-version.ts');
   const { validatePackageExtensionEntriesForInstall, resolvePackageRuntimeExtensions } = await native('src/plugins/package-entry-resolution.ts');
   const { withExtractedArchiveRoot } = await native('src/infra/install-flow.ts');
   const hostVersion = JSON.parse(readFileSync(resolve(core, 'package.json'))).version;
-  assert.equal(hostVersion, '2026.10.5');
+  assert.equal(hostVersion, '2026.12.3');
   assert.equal(runtime.resolveCompatibilityHostVersion(), hostVersion);
-  assert.equal(parseMinHostVersionRequirement('2026.10.5'), null);
-  assert.equal(runtime.checkMinHostVersion({ currentVersion: hostVersion, minHostVersion: '2026.10.5' }).kind, 'invalid');
-  assert.equal(runtime.checkMinHostVersion({ currentVersion: hostVersion, minHostVersion: '>=2026.10.5' }).ok, true);
-  assert.equal(runtime.checkMinHostVersion({ currentVersion: '2026.10.4', minHostVersion: '>=2026.10.5' }).kind, 'incompatible');
+  assert.equal(parseMinHostVersionRequirement('2026.12.3'), null);
+  assert.equal(checkMinHostVersion({ currentVersion: hostVersion, minHostVersion: '2026.12.3' }).kind, 'invalid');
+  assert.equal(checkMinHostVersion({ currentVersion: hostVersion, minHostVersion: '>=2026.12.3' }).ok, true);
+  assert.equal(checkMinHostVersion({ currentVersion: '2026.12.2', minHostVersion: '>=2026.12.3' }).kind, 'incompatible');
   let fileCount = 0;
   const messages = [];
   const result = await withExtractedArchiveRoot({
@@ -47,7 +47,7 @@ if (!process.env.OPENCLAW_PACKAGE_TEST_CHILD) {
     rootMarkers: ['package.json', 'openclaw.plugin.json'],
     onExtracted: async (packageDir) => {
       const manifest = JSON.parse(readFileSync(join(packageDir, 'package.json')));
-      assert.equal(manifest.openclaw.install.minHostVersion, '>=2026.10.5');
+      assert.equal(manifest.openclaw.install.minHostVersion, '>=2026.12.3');
       assert.equal(manifest.openclaw.compat.pluginApi, hostVersion);
       assert.equal(manifest.openclaw.build.openclawVersion, hostVersion);
       assert.equal(manifest.peerDependencies.openclaw, hostVersion);
@@ -130,11 +130,11 @@ if (!process.env.OPENCLAW_PACKAGE_TEST_CHILD) {
       assert.equal(policy.resolveModelRoutes(route).kind, 'routes');
       assert.equal(policy.resolveModelRoutes({ ...route, requestTransportOverrides: 'custom' }).kind, 'incompatible');
       const bad = structuredClone(manifest);
-      bad.openclaw.install.minHostVersion = '2026.10.5';
+      bad.openclaw.install.minHostVersion = '2026.12.3';
       const rejected = await validatePackagePluginInstallSource({ runtime, packageDir, manifest: bad, requirePluginManifest: true, expectedPluginId: 'ansai-claude-native', logger: {}, mode: 'install' });
       assert.equal(rejected.ok, false);
       assert.equal(rejected.code, PLUGIN_INSTALL_ERROR_CODE.INVALID_MIN_HOST_VERSION);
-      assert.equal(validateOpenClawPackageInstallCompatibility({ runtime, pluginId: 'ansai-claude-native', packageMetadata: manifest.openclaw }), null);
+      assert.equal(validateOpenClawPackageInstallCompatibility({ currentHostVersion: hostVersion, pluginId: 'ansai-claude-native', packageMetadata: manifest.openclaw }), null);
       const entry = join(packageDir, 'dist/index.js');
       renameSync(entry, `${entry}.held`);
       try {

@@ -33,7 +33,7 @@ export async function prepareHostTurnBridge(params: AgentHarnessAttemptParams, s
  hookChannelId: buildAgentHookContextChannelFields({ ...params, sessionKey: policySessionKey ?? null }).channelId,
  inboundEventKind: params.currentInboundEventKind,
  requireExplicitMessageTarget: params.requireExplicitMessageTarget ?? (params.sessionKey !== undefined && isSubagentSessionKey(params.sessionKey)),
- disableMessageTool: params.disableMessageTool, forceMessageTool, forceHeartbeatTool: params.forceHeartbeatTool, enableHeartbeatTool: params.enableHeartbeatTool,
+ disableMessageTool: params.disableMessageTool, forceMessageTool,
  ...(params.onToolResult ? { questionPrompt: { send: params.onToolResult, ...(params.messageChannel ? { messageChannel: params.messageChannel } : {}) } } : {}),
  inputProvenance: params.inputProvenance, trustedInternalHandoff: params.trustedInternalHandoff,
  delegationCapability: params.delegationCapability, allowGatewaySubagentBinding: params.allowGatewaySubagentBinding,

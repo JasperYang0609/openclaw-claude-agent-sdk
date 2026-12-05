@@ -6,12 +6,9 @@ import type { AnyAgentTool } from "openclaw/plugin-sdk/agent-harness-runtime";
 import type { AgentHarnessAttemptParams } from "./host-types.js";
 
 type Host = AgentHarnessAttemptParams["hostCapabilities"];
-// Optional core extension: older 2026.10.5 hosts remain base-only. The caller
-// sends this flag only when the host advertises the matching MCP capability.
-export type HostToolSurfaceOptions = Parameters<NonNullable<Host["createToolSurfaceAsync"]>>[0] & {
-  includeConfiguredMcp?: boolean;
-};
-// A future public host invocation/settlement capability supplies this callback.
+// Consume the real patched host contract; advertise MCP only when it is supported.
+export type HostToolSurfaceOptions = Parameters<NonNullable<Host["createToolSurfaceAsync"]>>[0];
+// The public host invocation/settlement capability supplies this callback.
 // It must return canonical normalized facts, not reconstructed untrusted JSON.
 export type InvokeHostTool = (request: { tool: AnyAgentTool; input: Record<string, unknown>; signal: AbortSignal; requestId: string }) => Promise<CallToolResult>;
 export const HOST_MCP_SERVER = "openclaw_host";

@@ -48,7 +48,7 @@ run this adapter. Follow [INSTALL.md](INSTALL.md) for the patched host workflow.
 
 ## Supported boundary
 
-- Host: patched OpenClaw **2026.10.5**, with the included public host contract.
+- Host: patched OpenClaw **2026.12.3**, with the included public host contract.
 - Live platform: **macOS Apple Silicon only**.
 - SDK: **0.3.328**; bundled native runtime: **2.1.328**, hash-pinned.
 - Live auth: an eligible, already-authenticated native account; no API-key mode
@@ -56,9 +56,10 @@ run this adapter. Follow [INSTALL.md](INSTALL.md) for the patched host workflow.
 - No npm publication, auto-install, service restart or automatic model call is
   performed by cloning or testing this repository.
 
-The SDK-only upgrade is an offline-verified candidate; live account,
-conversation and tool acceptance of 0.3.328 is still pending. Earlier live
-evidence does not transfer automatically to the new SDK.
+The OpenClaw 2026.12.3 compatibility repair retains the SDK 0.3.328/native
+2.1.328 privacy and runtime guards. This is an offline candidate; live account,
+conversation and tool acceptance is still pending. Earlier live evidence does
+not transfer automatically. See [verification evidence](docs/VERIFICATION.md).
 
 Model catalog entries are not guarantees of account entitlement. Fable remains
 unaccepted/credit-constrained; long-context, restart, full UI approval/cancel,

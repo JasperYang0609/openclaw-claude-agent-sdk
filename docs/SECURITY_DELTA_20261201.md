@@ -1,5 +1,9 @@
 # SDK source synchronization security delta
 
+Historical 2026-12-01 SDK-only evidence. The current host-port delta is
+[SECURITY_DELTA_20261205.md](SECURITY_DELTA_20261205.md); this record does not
+claim compatibility of the older host patch with the current release.
+
 Baseline: SECURITY.md, docs/ARCHITECTURE.md and existing auth, host-context,
 preflight and transport negative suites. SDK-only dependency delta preserves
 host 2026.10.5 and the included pinned public host patch. No new login, scope,
