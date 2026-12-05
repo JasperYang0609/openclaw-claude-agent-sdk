@@ -10,7 +10,7 @@ Claude Agent SDK 執行，同時把對話紀錄、工具、權限、核准與最
 
 ## 先看界線
 
-- 需要本 repo 的 OpenClaw **2026.10.5 host patch**；版本號相同不代表具備必要能力。
+- 需要本 repo 的 OpenClaw **2026.12.3 host patch**；版本號相同不代表具備必要能力。
 - 實際 native 執行僅支援 **macOS Apple Silicon**。
 - 固定 SDK **0.3.328**、native runtime **2.1.328** 與對應雜湊；不移除安全檢查來支援其他版本。
 - 這份實作使用已存在的 native subscription login；沒有實作 API-key 路線。
@@ -26,9 +26,24 @@ Claude Agent SDK 執行，同時把對話紀錄、工具、權限、核准與最
 - thinking effort、公開摘要、圖片投影、錯誤與取消處理。
 - host patch、離線測試、安裝文件與明確列出的尚未驗收項目。
 
+## 簡化安裝：固定版本入口
+
+預編譯 **0.1.1** 外掛與可驗證一行指令，對應
+[`v0.1.1-openclaw-2026.12.3`](https://github.com/JasperYang0609/openclaw-claude-agent-sdk/releases/tag/v0.1.1-openclaw-2026.12.3)。
+請在該 release 發布後，使用發布說明或 `INSTALL-ONE-LINER.txt` 裡含固定 SHA-256
+的指令；下載驗證後才執行，不使用 `latest` 或 `curl | sh`。
+
+**stock OpenClaw 會停下來，不會被靜默修補。** 先由安裝擁有者透過原生 updater
+準備指定 host；入口再檢查平台、版本、host 程式／公開宣告指紋與外掛雜湊，
+經互動確認交給原生 installer，保留所有信任、權限與安全提示。
+不自動改模型、登入、重啟；`--no-enable` 保留既有啟用政策，並不關閉原已啟用的外掛。
+
+完整步驟與復原界線見 [INSTALL.md](INSTALL.md#prebuilt-release-three-deliberate-stages)。
+預編包不是全面 live 驗收證明，也不是離線依賴全包；依賴仍由原生 installer 取得。
+
 ## 離線測試
 
-使用 Node `>=24.16.0 <25` 或 `>=26.1.0`，以及 pnpm `11.24.0`：
+使用 Node `>=24.16.0 <25` 或 `>=26.1.0`，以及 pnpm `11.24.0`、Python 3（release／archive fixtures）：
 
 ```sh
 git clone https://github.com/JasperYang0609/openclaw-claude-agent-sdk.git
@@ -45,8 +60,8 @@ pnpm test
 
 ## 尚未全面驗收
 
-SDK 0.3.328 是已做離線驗證的升級候選，尚未部署或完成真實帳號、對話與工具
-驗收。舊版的實際執行證據不會自動成為新版通過證明；Pro/Max 身分等值檢查
+本次 OpenClaw 2026.12.3 相容修復保留 SDK 0.3.328／native 2.1.328 的 privacy
+與安全檢查，仍是離線候選；尚未部署或完成真實帳號、對話與工具驗收。舊版的實際執行證據不會自動成為新版通過證明；Pro/Max 身分等值檢查
 仍採 fail-closed，不接受未證實的方案顯示名稱別名。
 
 Fable 仍有帳號額度／付費限制，不能宣稱可用。輸入中提示、各種公開思考摘要、

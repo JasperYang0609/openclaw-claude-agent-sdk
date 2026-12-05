@@ -1,8 +1,8 @@
 {
   "name": "@ansai/openclaw-claude-native",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
-  "description": "Experimental Claude Agent SDK native harness for a patched OpenClaw host",
+  "description": "Experimental Claude Agent SDK native harness for patched OpenClaw 2026.12.3",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -15,12 +15,14 @@
   ],
   "scripts": {
     "build": "node scripts/check-host.mjs --build",
-    "test": "node --test scripts/public-package.test.mjs && vitest run src index.test.ts",
+    "test": "node --test scripts/public-package.test.mjs scripts/install-release.test.mjs scripts/build-release.test.mjs && python3 scripts/release-host-manifest.test.py && vitest run src index.test.ts",
     "typecheck": "node scripts/check-host.mjs",
     "test:package": "node scripts/test-package.mjs",
     "test:registration": "node scripts/test-registration.mjs",
     "test:unit": "vitest run src index.test.ts",
-    "test:selection": "node scripts/test-prepared-selection.mjs"
+    "test:selection": "node scripts/test-prepared-selection.mjs",
+    "test:release": "node --test scripts/public-package.test.mjs scripts/install-release.test.mjs scripts/build-release.test.mjs && python3 scripts/release-host-manifest.test.py",
+    "release:build": "node scripts/build-release.mjs"
   },
   "dependencies": {
     "@anthropic-ai/claude-agent-sdk": "0.3.328",
@@ -28,12 +30,12 @@
   },
   "devDependencies": {
     "@types/node": "22.19.11",
-    "openclaw": "2026.10.5",
+    "openclaw": "2026.12.3",
     "typescript": "5.9.3",
     "vitest": "3.2.4"
   },
   "peerDependencies": {
-    "openclaw": "2026.10.5"
+    "openclaw": "2026.12.3"
   },
   "packageManager": "pnpm@11.24.0",
   "engines": {
@@ -47,13 +49,13 @@
       "ansai-claude-native"
     ],
     "install": {
-      "minHostVersion": ">=2026.10.5"
+      "minHostVersion": ">=2026.12.3"
     },
     "compat": {
-      "pluginApi": "2026.10.5"
+      "pluginApi": "2026.12.3"
     },
     "build": {
-      "openclawVersion": "2026.10.5"
+      "openclawVersion": "2026.12.3"
     }
   },
   "license": "MIT",

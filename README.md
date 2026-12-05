@@ -27,9 +27,23 @@ project. Not a claim that all features have passed live acceptance.**
 - A version-specific OpenClaw compatibility patch, deterministic unit tests and
   explicit host integration fixtures.
 
+## Easier installation: pinned release entry
+
+A prebuilt **0.1.1** adapter and checksum-pinned one-line entry are prepared for
+[`v0.1.1-openclaw-2026.12.3`](https://github.com/JasperYang0609/openclaw-claude-agent-sdk/releases/tag/v0.1.1-openclaw-2026.12.3).
+Use the published release notes/`INSTALL-ONE-LINER.txt`, not a `latest` script.
+The entry verifies downloads, platform and the exact patched host, then delegates
+to OpenClaw's interactive native plugin installer with `--no-enable`.
+
+**It will stop on stock OpenClaw.** Host installation remains an operator/native
+updater step; there is no automatic host replacement, model/config editing,
+login or restart. Existing enabled plugin policy is preserved, not disabled.
+Follow the [three-stage installation guide](INSTALL.md#prebuilt-release-three-deliberate-stages)
+and keep all native trust/capability prompts. Prebuilt does not mean fully live-accepted.
+
 ## Start with offline tests
 
-Use Node `>=24.16.0 <25` or `>=26.1.0`, and pnpm `11.24.0`.
+Use Node `>=24.16.0 <25` or `>=26.1.0`, pnpm `11.24.0`, and Python 3 for release/archive fixtures.
 
 ```sh
 git clone https://github.com/JasperYang0609/openclaw-claude-agent-sdk.git
@@ -48,7 +62,7 @@ run this adapter. Follow [INSTALL.md](INSTALL.md) for the patched host workflow.
 
 ## Supported boundary
 
-- Host: patched OpenClaw **2026.10.5**, with the included public host contract.
+- Host: patched OpenClaw **2026.12.3**, with the included public host contract.
 - Live platform: **macOS Apple Silicon only**.
 - SDK: **0.3.328**; bundled native runtime: **2.1.328**, hash-pinned.
 - Live auth: an eligible, already-authenticated native account; no API-key mode
@@ -56,9 +70,10 @@ run this adapter. Follow [INSTALL.md](INSTALL.md) for the patched host workflow.
 - No npm publication, auto-install, service restart or automatic model call is
   performed by cloning or testing this repository.
 
-The SDK-only upgrade is an offline-verified candidate; live account,
-conversation and tool acceptance of 0.3.328 is still pending. Earlier live
-evidence does not transfer automatically to the new SDK.
+The OpenClaw 2026.12.3 compatibility repair retains the SDK 0.3.328/native
+2.1.328 privacy and runtime guards. This is an offline candidate; live account,
+conversation and tool acceptance is still pending. Earlier live evidence does
+not transfer automatically. See [verification evidence](docs/VERIFICATION.md).
 
 Model catalog entries are not guarantees of account entitlement. Fable remains
 unaccepted/credit-constrained; long-context, restart, full UI approval/cancel,

@@ -1,0 +1,4054 @@
+diff --git a/docs/plugins/sdk-agent-harness/sessions-and-results.md b/docs/plugins/sdk-agent-harness/sessions-and-results.md
+index 0d784a572b385751659353f10b935edb9bce5770..0ac2ed9a7a662bb748de52579dbc50e8ff91fbb4 100644
+--- a/docs/plugins/sdk-agent-harness/sessions-and-results.md
++++ b/docs/plugins/sdk-agent-harness/sessions-and-results.md
+@@ -125,6 +125,30 @@ Pass the native binding's current-authority assertion and cancellation signal.
+ A retired capability rejects and cannot target another session. Explicit
+ context engines retain their own projections.
+ 
++### Host-owned canonical turns
++
++Hosts may expose the optional capabilities `prepareTranscript`,
++`appendAssistantMessage`, `invokeTool`, `readTurnSnapshot`, and
++`readSettledTurnSnapshot`. Feature-detect all five before using this mode.
++Missing authority is not permission to import private transcript helpers.
++
++`prepareTranscript()` captures a bounded canonical prefix before the admitted
++user anchor and returns the current user separately. Repeated calls reuse that
++preparation. Assistant appends are attributed by the host and idempotent within
++the run; reusing an ID with changed content or usage is rejected. Only exact
++tools returned by this host's creation methods may enter `invokeTool`.
++Copied, plugin-built, or another host's tools cannot supply canonical facts.
++The captured executable and schema remain host-owned; existing live policy,
++approval and middleware checks still apply.
++
++`readTurnSnapshot()` returns the captured prefix and acknowledged canonical
++appends with host execution and delivery facts. `readSettledTurnSnapshot()`
++seals new turn operations and drains already-admitted tools and appends.
++It may return captured facts after capability closure, but cannot initialize
++a turn, read live state, append messages, or acquire new authority. It never
++turns a canceled execution into success. Uncertain effects are not safe to replay.
++Other host operations retain their normal closure checks.
++
+ ## Shared native binding lifecycle
+ 
+ Official harnesses use the JavaScript-only private
+@@ -424,3 +448,29 @@ cannot attest that an arbitrary native runtime honored those restrictions.
+ `finalizeSettledTurn` remains optional for experimental third-party harness
+ compatibility. When the selected harness omits it, OpenClaw preserves the
+ existing incomplete-turn error instead of risking repeated side effects.
++
++### Configured MCP on the canonical tool surface
++
++When `supportsConfiguredMcpTools` is true, a harness can opt in with
++`createToolSurfaceAsync({ ...options, includeConfiguredMcp: true })`. The host
++captures config, requester/account/session identity and tool policy before plugin
++handoff. It acquires the existing session MCP owner, materializes its tools,
++intersects captured and requested allowlists, applies final conversation policy,
++and binds only valid tool schemas to the same exact-object execution boundary.
++The synchronous factory and an omitted/false opt-in do not acquire MCP resources.
++
++The host owns the lease before acquisition can yield. Closing aborts MCP I/O;
++`runWithScope` joins pending acquisition, discovery and view disposal before
++releasing ownership. Failed cleanup remains uncertain rather than reporting a
++clean shutdown. Factory options cannot substitute server credentials or requester
++identity. Native runtime MCP discovery is not an alternative to this host path.
++
++### Non-replayable failure copy
++
++A failed prompt attempt may supply `errorPresentation: { message }` containing
++code-owned public copy, not raw provider output, credentials or a stack. The host
++accepts a nonempty single line of at most 512 UTF-16 code units with no control or
++line/paragraph separator characters, and only when the attempt is non-replayable.
++Invalid copy uses existing host text. Cancellation, timeouts, delivered replies
++and side-effect warnings retain precedence. Presentation never authorizes retry,
++profile rotation, fallback or execution.
+diff --git a/src/agents/embedded-agent-runner/run/incomplete-turn-classification.ts b/src/agents/embedded-agent-runner/run/incomplete-turn-classification.ts
+index f5ab820aaa0b556d7a44cf04f7e99b3c7242ed97..ec9568fbda696ac671f7eb9752d993679f623296 100644
+--- a/src/agents/embedded-agent-runner/run/incomplete-turn-classification.ts
++++ b/src/agents/embedded-agent-runner/run/incomplete-turn-classification.ts
+@@ -51,6 +51,7 @@ export type IncompleteTurnAttempt = Pick<
+   | "currentAttemptReplayMetadata"
+   | "settledTurnFinalizationContext"
+   | "terminal"
++  | "errorPresentation"
+   | "toolMetas"
+ > &
+   Partial<Pick<EmbeddedRunAttemptResult, "acceptedSessionSpawns">> & {
+diff --git a/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.test.ts b/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.test.ts
+index c5c87c4a19dd33618b3d5eed4e20acdb43efbdb8..60c87da7869e1f899ea6efa64b7a3ca8b33584b6 100644
+--- a/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.test.ts
++++ b/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.test.ts
+@@ -164,3 +164,70 @@ describe("tool-authored source replies", () => {
+     },
+   );
+ });
++
++describe("non-replayable native error presentation", () => {
++  const copy =
++    "The native runtime could not complete this turn. Check the account before retrying.";
++  const warning =
++    " Note: some tool actions may have already been executed — please verify before retrying.";
++  const failed = (presentation: unknown) =>
++    Object.assign(
++      makeEmbeddedRunnerAttempt({
++        terminal: {
++          kind: "failed",
++          source: "prompt",
++          error: new Error("Native failure details withheld"),
++        },
++        assistantTexts: [],
++        lastAssistant: undefined,
++        currentAttemptAssistant: undefined,
++        replayMetadata: { replaySafe: false, hadPotentialSideEffects: true },
++      }),
++      { errorPresentation: presentation },
++    );
++
++  it("renders bounded public copy without making the failed attempt replayable", () => {
++    const attempt = failed({ message: copy, replaySafe: true, fallbackSafe: true });
++    expect(payloadText(attempt)).toBe(copy + warning);
++    expect(resolveReplayInvalidFlag({ attempt, incompleteTurnText: payloadText(attempt) })).toBe(
++      true,
++    );
++    expect(attempt.terminal).toMatchObject({ kind: "failed", source: "prompt" });
++    expect(attempt.replayMetadata).toEqual({ replaySafe: false, hadPotentialSideEffects: true });
++  });
++
++  it.each([
++    undefined,
++    null,
++    copy,
++    [],
++    {},
++    { message: 401 },
++    { message: "" },
++    { message: "x".repeat(513) },
++    { message: "unsafe\ncopy" },
++    { message: "unsafe\u001bcopy" },
++    { message: "unsafe\u2028copy" },
++    { message: "unsafe\u2029copy" },
++  ])("does not expose malformed presentation %j", (presentation) => {
++    expect(payloadText(failed(presentation))).toBe(payloadText(failed(undefined)));
++  });
++
++  it("keeps replay-safe, cancellation and timeout paths unchanged", () => {
++    const attempt = failed({ message: copy });
++    attempt.replayMetadata = { replaySafe: true, hadPotentialSideEffects: false };
++    expect(payloadText(attempt)).not.toContain(copy);
++    for (const flags of [
++      { aborted: true, externalAbort: true, timedOut: false },
++      { aborted: false, externalAbort: false, timedOut: true },
++    ]) {
++      expect(
++        resolveIncompleteTurnPayloadText({
++          payloadCount: 0,
++          attempt: failed({ message: copy }),
++          ...flags,
++        }),
++      ).toBeNull();
++    }
++  });
++});
+diff --git a/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.ts b/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.ts
+index 01692858bd8cffff94c3d5d415b96a986bb88f76..70a2d5c887d23fbbbf1acf98f8a3ca1790e96a9e 100644
+--- a/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.ts
++++ b/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.ts
+@@ -1,5 +1,6 @@
+ import { hasOnlyAssistantReasoningContent } from "@openclaw/ai/internal/shared";
+ import { isProviderRefusalAssistantError } from "@openclaw/llm-core/diagnostics";
++import { asOptionalRecord } from "@openclaw/normalization-core/record-coerce";
+ import { getReplyPayloadMetadata } from "../../../auto-reply/reply-payload.js";
+ import { formatErrorMessage } from "../../../infra/errors.js";
+ import { POSSIBLE_TOOL_SIDE_EFFECTS_NOTE } from "../../../shared/assistant-error-format.js";
+@@ -53,6 +54,25 @@ type TerminalFailureContext = {
+   prepared: { payloadsForVisibleCompletion: EmbeddedAgentRunResult["payloads"] };
+ };
+ 
++// Presentation is consumed only after recovery declines the settled attempt.
++// Never pass this copy into retry classifiers or reinterpret it as an Error.
++function resolveNonReplayableErrorPresentation(attempt: IncompleteTurnAttempt): string | undefined {
++  if (
++    attempt.terminal.kind !== "failed" ||
++    attempt.terminal.source !== "prompt" ||
++    attempt.replayMetadata.replaySafe
++  ) {
++    return undefined;
++  }
++  const message = asOptionalRecord(attempt.errorPresentation)?.message;
++  return typeof message === "string" &&
++    message.length <= 512 &&
++    !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(message) &&
++    message.trim().length > 0
++    ? message.trim()
++    : undefined;
++}
++
+ /**
+  * Builds the user-visible incomplete-turn warning when a terminal attempt did
+  * not produce a safe final assistant response and no committed delivery/progress
+@@ -176,9 +196,12 @@ export function resolveIncompleteTurnPayloadText(params: {
+   ) {
+     return formatUserFacingAssistantErrorText(assistant);
+   }
++  const errorPresentation = params.aborted
++    ? undefined
++    : resolveNonReplayableErrorPresentation(params.attempt);
+   const preflightFailureText = renderAgentHarnessPreflightUserMessage(promptError);
+   const failureFacts =
+-    promptError && preflightFailureText === undefined
++    promptError && errorPresentation === undefined && preflightFailureText === undefined
+       ? resolveReplyFailoverFacts(
+           promptError,
+           formatErrorMessage(promptError),
+@@ -189,6 +212,7 @@ export function resolveIncompleteTurnPayloadText(params: {
+   // Share classified copy with thrown failures; never display raw prompt diagnostics.
+   const promptFailureText =
+     textToolCallFailureText ??
++    errorPresentation ??
+     preflightFailureText ??
+     (failureFacts
+       ? (failureFacts.requestFailureText ??
+diff --git a/src/agents/embedded-agent-runner/run/model-setup.ts b/src/agents/embedded-agent-runner/run/model-setup.ts
+index b56ccacdb65c7ea667d579c92479bb3b998ed4d5..83eb761dd326f9f3911f56f209241f4aeb6f72fd 100644
+--- a/src/agents/embedded-agent-runner/run/model-setup.ts
++++ b/src/agents/embedded-agent-runner/run/model-setup.ts
+@@ -34,7 +34,7 @@ import {
+ } from "../../harness/execution-environment.js";
+ import { getRegisteredAgentHarness } from "../../harness/registry.js";
+ import { ensureSelectedAgentHarnessPlugin } from "../../harness/runtime-plugin.js";
+-import { selectAgentHarness } from "../../harness/selection.js";
++import { resolveAgentHarnessPreparationOwner } from "../../harness/selection.js";
+ import { readSessionRuntimeOwnershipAsync } from "../../harness/session-runtime-ownership.js";
+ import { assertPluginHarnessConversationToolPolicySupport } from "../../harness/support.js";
+ import type { AgentHarness } from "../../harness/types.js";
+@@ -334,7 +334,7 @@ export async function resolveEmbeddedRunModelSetup(params: {
+   const agentHarness =
+     nativeSessionRuntime?.auth === "native"
+       ? nativeSessionRuntime.harness
+-      : selectAgentHarness({
++      : resolveAgentHarnessPreparationOwner({
+           provider,
+           modelId,
+           ...(requestStreamTransportOverrides
+diff --git a/src/agents/embedded-agent-runner/run/runtime-preparation.ts b/src/agents/embedded-agent-runner/run/runtime-preparation.ts
+index 2f81463d7dbfcf24a7a3b70d6450513716b220cb..939a08068a33684cf9def15bfcb403e9df61c028 100644
+--- a/src/agents/embedded-agent-runner/run/runtime-preparation.ts
++++ b/src/agents/embedded-agent-runner/run/runtime-preparation.ts
+@@ -131,7 +131,7 @@ export async function prepareEmbeddedRunTransport(input: {
+   };
+   const selectHarness = (
+     candidate: typeof model,
+-    attempts?: readonly PreparedAgentRuntimeAuthAttempt[],
++    attempts: readonly PreparedAgentRuntimeAuthAttempt[],
+   ) =>
+     nativeSessionRuntime?.auth === "native"
+       ? nativeSessionRuntime.harness
+@@ -162,7 +162,6 @@ export async function prepareEmbeddedRunTransport(input: {
+   input.markStartupStage("model-resolution");
+   input.notifyExecutionPhase("model_resolution", { provider, model: modelId });
+ 
+-  agentHarness = selectHarness(models.effective);
+   let pluginHarnessOwnsTransport = agentHarness.id !== "openclaw";
+   const preparedAuthPlan = await prepareEmbeddedRunAuthPlan({
+     assertCurrent: input.assertCurrent,
+diff --git a/src/agents/embedded-agent-runner/run/types.ts b/src/agents/embedded-agent-runner/run/types.ts
+index b49db3fcbfb9ccbe7b88574fe677b3d0d21662f0..2d1f43a13d22fdd343b171b003f0883d40461c05 100644
+--- a/src/agents/embedded-agent-runner/run/types.ts
++++ b/src/agents/embedded-agent-runner/run/types.ts
+@@ -308,6 +308,11 @@ export type EmbeddedRunAttemptParams = EmbeddedRunAttemptBase & {
+ };
+ 
+ export type EmbeddedRunAttemptResult = {
++  /** Bounded code-owned public copy for a failed non-replayable prompt attempt.
++   * Never raw provider data, credentials or stacks. Single line, at most 512 UTF-16
++   * code units; invalid copy uses existing host text. Not a retry/auth signal.
++   * Cancellation, timeout and potentially executed tools retain host precedence. */
++  errorPresentation?: { message: string };
+   /** Captured by the current attempt's agent_end owner; never carried across retries. */
+   agentTerminal?: AgentTerminalSnapshot;
+   /** Exact historical input acknowledged without another model turn. */
+@@ -469,7 +474,7 @@ export type EmbeddedRunAttemptResult = {
+   /** Effective context window reported by the harness during this attempt. */
+   contextTokens?: number;
+   /** Whether the harness observed the window or carried prepared resolution forward. */
+-  contextTokensSource?: "runtime" | "runtime-configured" | "resolved";
++  contextTokensSource?: "runtime" | "runtime-configured" | "resolved" | "resolved-v1";
+   attemptUsage?: NormalizedUsage;
+   promptCache?: ContextEnginePromptCacheInfo;
+   contextBudgetStatus?: SessionContextBudgetStatus;
+diff --git a/src/agents/harness/availability.ts b/src/agents/harness/availability.ts
+index f9d73f2375c2c8ce53d669fef126610a544ebca7..40d71716a5030e49fe255d63e24341e8a6b34c54 100644
+--- a/src/agents/harness/availability.ts
++++ b/src/agents/harness/availability.ts
+@@ -12,6 +12,8 @@ type AgentHarnessAvailabilityParams = Parameters<typeof resolveAgentHarnessPolic
+   agentHarnessId?: string;
+   agentHarnessRuntimeOverride?: string;
+   preparedModelProvider?: boolean;
++  /** Internal preparation only: resolve the configured owner, not execution support. */
++  preparationOnly?: boolean;
+   /** Execution supplies ownership lazily; read-only projections never discover plugins. */
+   resolveProviderOwnership?: () => Parameters<
+     typeof buildAgentHarnessSupportContext
+@@ -63,6 +65,9 @@ export function resolveAgentHarnessAvailabilityDecision(
+   if (pinnedHarnessId === policy.runtime && !params.preparedModelProvider) {
+     return { kind: "available", policy };
+   }
++  if (params.preparationOnly && !params.preparedModelProvider) {
++    return { kind: "available", policy };
++  }
+   const provider = params.provider?.trim() ?? "";
+   if (params.provider === undefined) {
+     return { kind: "available", policy };
+diff --git a/src/agents/harness/host-bound-tool.ts b/src/agents/harness/host-bound-tool.ts
+index d5edf21b59b0bf6301ca88e1cbe09ec1513c0ed8..c8957398434be08ebcc3161cc03bb40acebb3e8d 100644
+--- a/src/agents/harness/host-bound-tool.ts
++++ b/src/agents/harness/host-bound-tool.ts
+@@ -15,6 +15,7 @@ import type { AnyAgentTool } from "../tools/common.js";
+ import { wrapToolWithGatewayCallerIdentity } from "../tools/gateway-caller-context.js";
+ import type { AgentWorkspaceReadiness } from "../workspace-readiness.js";
+ import { isWorkspaceTool } from "./host-capability-workspace.js";
++import { retainHostToolExecution } from "./host-tool-settlement.js";
+ 
+ /** Assemble each host tool's policy, caller and readiness gates in their execution order. */
+ export function bindHostToolSurface(
+@@ -35,6 +36,7 @@ export function bindHostToolSurface(
+     .map((tool) =>
+       params.callerIdentity ? wrapToolWithGatewayCallerIdentity(tool, params.callerIdentity) : tool,
+     )
++    .map(retainHostToolExecution)
+     .map((tool) => wrapToolWithAbortSignal(tool, params.abortSignal))
+     .map((tool) =>
+       gateBoundTool(
+diff --git a/src/agents/harness/host-capability-types.ts b/src/agents/harness/host-capability-types.ts
+index 1c676d7822c24ddb61768090844c30dd14629362..3ab6a4503658be28836552c4237b478a4ebe93ca 100644
+--- a/src/agents/harness/host-capability-types.ts
++++ b/src/agents/harness/host-capability-types.ts
+@@ -200,10 +200,40 @@ export type AgentHarnessHostCapabilities = Readonly<{
+     bindingOptions?: AgentHarnessToolSurfaceBindingOptions,
+   ) => AnyAgentTool[];
+   /** Prepares fresh exec policy, then creates and binds tools to this exact live host. */
++  supportsConfiguredMcpTools?: true;
+   createToolSurfaceAsync?: (
+-    options: AgentHarnessToolSurfaceOptions,
++    options: AgentHarnessToolSurfaceOptions & {
++      /** Host-owned configured MCP; omitted/false preserves the base surface. */
++      includeConfiguredMcp?: boolean;
++    },
+     bindingOptions?: AgentHarnessToolSurfaceBindingOptions,
+   ) => Promise<AnyAgentTool[]>;
++  /** Captured canonical prefix and the separately admitted current user turn. */
++  prepareTranscript?: () => Promise<{
++    messages: AgentMessage[];
++    currentUserMessage: import("../../sessions/user-turn-input.types.js").PersistedUserTurnMessage;
++    prePromptMessageCount: number;
++  }>;
++  /** Strict, idempotent append through this run's canonical transcript owner. */
++  appendAssistantMessage?: (request: {
++    id: string;
++    text: string;
++    tokenUsage?: import("../usage.js").NormalizedUsage;
++  }) => Promise<void>;
++  /** Only exact tools created by this host may produce canonical execution facts. */
++  invokeTool?: (request: {
++    tool: AnyAgentTool;
++    input: Record<string, unknown>;
++    requestId: string;
++    signal?: AbortSignal;
++  }) => Promise<{
++    result: import("../../../packages/agent-core/src/types.js").AgentToolResult<unknown>;
++    isError: boolean;
++  }>;
++  /** Active-authority read of the captured canonical prefix and committed turn appends. */
++  readTurnSnapshot?: () => Promise<AgentHarnessHostTurnSnapshot>;
++  /** Seal and drain admitted work; read captured facts only, even after closure. */
++  readSettledTurnSnapshot?: () => Promise<AgentHarnessHostTurnSnapshot>;
+   /** Core-owned byte binding for a native command approval, scoped to this admitted run. */
+   prepareMutableFileApproval?: (request: { command: string; cwd?: string }) => Promise<
+     | {
+@@ -252,3 +282,23 @@ export type AgentHarnessHostCapabilities = Readonly<{
+ export type HostToolSurfaceOptions = Parameters<
+   NonNullable<AgentHarnessHostCapabilities["createToolSurfaceAsync"]>
+ >[0];
++
++/** Facts produced by this host, never reconstructed from a native transport. */
++export type AgentHarnessHostTurnSnapshot = Pick<
++  import("../embedded-agent-runner/run/types.js").EmbeddedRunAttemptResult,
++  | "messagesSnapshot"
++  | "toolMetas"
++  | "lastToolError"
++  | "acceptedSessionSpawns"
++  | "didSendViaMessagingTool"
++  | "messagingToolSentTexts"
++  | "messagingToolSentMediaUrls"
++  | "messagingToolSentTargets"
++  | "messagingToolSourceReplyPayloads"
++  | "toolMediaUrls"
++  | "toolAudioAsVoice"
++  | "toolTrustedLocalMedia"
++  | "didDeliverSourceReplyViaMessageTool"
++  | "sourceReplyDelivered"
++  | "successfulCronAdds"
++>;
+diff --git a/src/agents/harness/host-capability.ts b/src/agents/harness/host-capability.ts
+index 6c7cea2052c51b39fc5d5895f171b3c72080b806..4c4271adfe0695d50fe295842853145060d77e28 100644
+--- a/src/agents/harness/host-capability.ts
++++ b/src/agents/harness/host-capability.ts
+@@ -20,13 +20,13 @@ import { bindUserTurnTranscriptAnnotation } from "../../sessions/user-turn-trans
+ import { getAsyncWorkSignal } from "../../shared/async-work-scope.js";
+ import { loadSkillLibrarySelection } from "../../skills/library/selection.js";
+ import { resolveSkillResourceCandidates } from "../../skills/runtime/resource-candidates.js";
+-import { prepareSkillReadIndex } from "../../skills/runtime/skill-read-index.js";
+ import type { SkillEntry } from "../../skills/types.js";
+ import {
+   getAdmittedRunDelegatedAuthority,
+   readAdmittedRunOperatorAuthority,
+   retainAdmittedRunBeforeToolCallRecovery,
+ } from "../admitted-run-context.js";
++import { copyAgentToolMetadata } from "../agent-tool-metadata.js";
+ import { createOpenClawCodingToolsInternalAsync } from "../agent-tools.async.js";
+ import { runBeforeToolCallHook } from "../agent-tools.before-tool-call.js";
+ import { createOpenClawCodingToolsInternal } from "../agent-tools.js";
+@@ -35,7 +35,6 @@ import { runBestEffortCallback } from "../embedded-agent-subscribe.callback.js";
+ import { prepareAgentExecScratch } from "../exec-scratch.js";
+ import { createCronScheduledToolProjection } from "../exec-tool-target-pinning.js";
+ import { throwAgentRunRestartAbortReason } from "../run-termination.js";
+-import { isToolExecutionAllowed } from "../tool-policy-shared.js";
+ import type { AnyAgentTool } from "../tools/common.js";
+ import {
+   createAdmittedGatewayToolCallerIdentity,
+@@ -61,6 +60,7 @@ import {
+   captureHostToolPolicyConfigReader,
+   prepareHostWorkspaceReadiness,
+ } from "./host-capability-workspace.js";
++import { bindHostConfiguredMcp } from "./host-configured-mcp.js";
+ import { normalizeNativeOperationCwd, prepareAgentHarnessEnvironment } from "./host-environment.js";
+ import { bindHarnessMedia } from "./host-media.js";
+ import {
+@@ -72,7 +72,7 @@ import {
+ } from "./host-private-capabilities.js";
+ import { buildHarnessHostRequester } from "./host-requester.js";
+ import { bindBoundedSeed } from "./host-seed.js";
+-import { bindHostSkillCatalog, prepareHostSkillLibraryResources } from "./host-skills.js";
++import { bindHostSkillInputs, prepareHostSkillLibraryResources } from "./host-skills.js";
+ import { cloneHostSnapshot as cloneSnapshot } from "./host-snapshot.js";
+ import {
+   bindHarnessHostSourceAuthority,
+@@ -82,6 +82,7 @@ import {
+   retainHarnessSource,
+ } from "./host-source-authority.js";
+ import { bindHarnessTrajectory } from "./host-trajectory.js";
++import { bindHostTurnCapability } from "./host-turn-capability.js";
+ import { formatHarnessApprovalPresentation } from "./native-hook-relay-approval-presentation.js";
+ import { createSessionNodeAuthorities } from "./node-execution-authority.js";
+ 
+@@ -120,6 +121,7 @@ export function createAgentHarnessHostCapabilities(params: AgentHarnessHostCapab
+   }
+   const { lifecycleGeneration } = delegatedAuthority;
+   const { runId } = delegatedAuthority.operationalRunInstance;
++  const admittedTools = new Map<AnyAgentTool, AnyAgentTool>();
+   const coreTtsToolResults = new WeakSet<object>();
+   const lifetime = createHarnessHostLifetime(
+     !attempt.sessionManager && attempt.sessionPersistence !== "detached"
+@@ -171,7 +173,12 @@ export function createAgentHarnessHostCapabilities(params: AgentHarnessHostCapab
+   };
+   const requester = buildHarnessHostRequester(attempt);
+   const config = attempt.config ? cloneSnapshot(attempt.config) : undefined;
+-  const hostSandboxEnabled = attempt.sandbox?.enabled === true;
++  const configuredMcp = bindHostConfiguredMcp({
++    attempt,
++    config,
++    assertActive,
++    signal: lifetime.bindAbortSignal(attemptSignal),
++  });
+   const requiredWorkspace = captureRequiredWorkspaceToolFloor(attempt, params.pluginId, config);
+   const capturedWorkspaceOptions = requiredWorkspace?.apply();
+   const media = bindHarnessMedia({
+@@ -219,25 +226,8 @@ export function createAgentHarnessHostCapabilities(params: AgentHarnessHostCapab
+           },
+         })
+       : undefined;
+-  const skillsSnapshot = attempt.skillsSnapshot ? cloneSnapshot(attempt.skillsSnapshot) : undefined;
+-  if (skillsSnapshot) {
+-    prepareSkillReadIndex(skillsSnapshot);
+-  }
+-  const getInstalledSkills = bindHostSkillCatalog({
+-    snapshot: skillsSnapshot,
+-    workspaceDir:
+-      capturedWorkspaceOptions?.workspaceDir ??
+-      attempt.bootstrapWorkspaceDir ??
+-      attempt.workspaceDir ??
+-      attempt.cwd ??
+-      process.cwd(),
+-    sandbox: requiredWorkspace ? capturedWorkspaceOptions?.sandbox : attempt.sandbox,
+-    requiredRoot: requiredWorkspace?.root,
+-    readable:
+-      attempt.operation !== "settled-tool-finalization" &&
+-      (!attempt.toolExecutionAllow || isToolExecutionAllowed(attempt.toolExecutionAllow, "read")),
+-    assertCurrent: assertActive,
+-  });
++  const { skillsSnapshot, skillUsagePaths, skillResourceSnapshot, toolSkillOptions } =
++    bindHostSkillInputs(attempt, requiredWorkspace, capturedWorkspaceOptions, assertActive);
+   const preparedRunEnvironment = prepareAgentHarnessEnvironment({
+     config,
+     agentId: attempt.agentId,
+@@ -245,9 +235,6 @@ export function createAgentHarnessHostCapabilities(params: AgentHarnessHostCapab
+     sandboxAgentId: attempt.sandboxAgentId,
+     installationTarget,
+   });
+-  const skillUsagePaths = attempt.sandbox?.skillUsagePaths
+-    ? cloneSnapshot(attempt.sandbox.skillUsagePaths)
+-    : undefined;
+   const hookContext = Object.freeze({
+     ...(attempt.agentId ? { agentId: attempt.agentId } : {}),
+     ...(config ? { config } : {}),
+@@ -377,15 +364,6 @@ export function createAgentHarnessHostCapabilities(params: AgentHarnessHostCapab
+     nativeModelPolicySupported
+       ? (model) => bindHarnessModelExecution(attempt.admittedRunContext, model, assertActive)
+       : undefined;
+-  // Sandboxes use their materialized snapshot paths, never host library pins.
+-  const skillResourceSnapshot = (options: HostToolSurfaceOptions) =>
+-    !requiredWorkspace &&
+-    !hostSandboxEnabled &&
+-    !options?.sandbox?.enabled &&
+-    options?.includeCoreTools !== false &&
+-    options?.toolConstructionPlan?.includeBaseCodingTools !== false
+-      ? skillsSnapshot
+-      : undefined;
+   const toolConstructionInputs = (
+     options: HostToolSurfaceOptions,
+     libraryEntries: readonly SkillEntry[],
+@@ -410,15 +388,9 @@ export function createAgentHarnessHostCapabilities(params: AgentHarnessHostCapab
+         exec: { ...effectiveOptions.exec, preparedRunEnvironment },
+         runtimePluginToolGrant,
+         toolPolicyScope,
+-        skillsSnapshot: options?.skillsSnapshot ?? skillsSnapshot,
+-        installedSkills: getInstalledSkills(
+-          effectiveOptions.sandbox,
+-          effectiveOptions.sessionPermissionPolicy?.root,
+-        ),
+-        skillUsagePaths: options?.skillUsagePaths ?? skillUsagePaths,
++        ...toolSkillOptions(options, effectiveOptions),
+         operationalRunInstance,
+         pluginExecutionAuthority: callerIdentity?.operatorAuthority,
+-        pluginExecutionSkillsSnapshot: skillsSnapshot,
+         assertInvocationCurrent: assertCurrent,
+         prepareHostFileMutation: assertActive.prepareSessionSourceStorageEffect,
+         nativeHarnessExecution: !denyToolCalls ? nativeLocalExecution : undefined,
+@@ -436,6 +408,10 @@ export function createAgentHarnessHostCapabilities(params: AgentHarnessHostCapab
+     // must not replay a retained core result into this attempt's authority set.
+     const tools = bindTools(sourceTools, bindingOptions, observeCoreTtsToolResult);
+     for (const tool of tools) {
++      // Identity alone is not an implementation: callers can mutate the exposed object.
++      const captured = { ...tool, parameters: structuredClone(tool.parameters) };
++      copyAgentToolMetadata(tool, captured);
++      admittedTools.set(tool, captured);
+       if (tool.name === "exec" || tool.name === "process") {
+         scheduledToolSources.set(tool, { targetTool: tool.name, execute: tool.execute });
+       }
+@@ -482,6 +458,12 @@ export function createAgentHarnessHostCapabilities(params: AgentHarnessHostCapab
+     ...media.capabilities,
+     ...bindBoundedSeed(attempt, assertActive, withCaller, lifetime.signal, media),
+     ...bindHarnessTrajectory(attempt, assertActive.assertScopeCurrent),
++    ...bindHostTurnCapability(
++      attempt,
++      assertActive,
++      admittedTools,
++      lifetime.bindAbortSignal(attemptSignal),
++    ),
+     preparedEnvironment: () => {
+       assertActive.assertScopeCurrent();
+       return preparedRunEnvironment;
+@@ -515,32 +497,40 @@ export function createAgentHarnessHostCapabilities(params: AgentHarnessHostCapab
+         bindingOptions,
+       );
+     },
++    supportsConfiguredMcpTools: true,
+     createToolSurfaceAsync: async (options, bindingOptions) => {
+-      const readDelegationConfig = readToolPolicyConfig(options);
+-      const librarySelections = skillResourceSnapshot(options)?.librarySelections ?? [];
+-      const library = librarySelections.length
+-        ? await prepareHostSkillLibraryResources(librarySelections, assertActive)
+-        : undefined;
+-      const inputs = toolConstructionInputs(
+-        options,
+-        library?.entries ?? [],
+-        bindingOptions?.nativeLocalExecution,
+-        library?.assertCurrent,
+-        readDelegationConfig,
+-      );
+-      const sourceTools = await withToolConstructionScope(() =>
+-        createOpenClawCodingToolsInternalAsync(
+-          inputs.options,
+-          inputs.skillReadResources,
+-          undefined,
+-          undefined,
+-          {
+-            assertCurrent: library?.assertCurrent ?? assertActive,
+-            signal: lifetime.bindAbortSignal(attemptSignal),
+-          },
+-        ),
+-      );
+-      return bindCreatedTools(sourceTools, bindingOptions);
++      const createBaseTools = async () => {
++        const readDelegationConfig = readToolPolicyConfig(options);
++        const librarySelections = skillResourceSnapshot(options)?.librarySelections ?? [];
++        const library = librarySelections.length
++          ? await prepareHostSkillLibraryResources(librarySelections, assertActive)
++          : undefined;
++        const inputs = toolConstructionInputs(
++          options,
++          library?.entries ?? [],
++          bindingOptions?.nativeLocalExecution,
++          library?.assertCurrent,
++          readDelegationConfig,
++        );
++        const sourceTools = await withToolConstructionScope(() =>
++          createOpenClawCodingToolsInternalAsync(
++            inputs.options,
++            inputs.skillReadResources,
++            undefined,
++            undefined,
++            {
++              assertCurrent: library?.assertCurrent ?? assertActive,
++              signal: lifetime.bindAbortSignal(attemptSignal),
++            },
++          ),
++        );
++        return sourceTools;
++      };
++      return options.includeConfiguredMcp === true
++        ? configuredMcp.prepare(createBaseTools, options.runtimeToolAllowlist, (tools) =>
++            bindCreatedTools(tools, bindingOptions),
++          )
++        : bindCreatedTools(await createBaseTools(), bindingOptions);
+     },
+     prepareMutableFileApproval: async (request) => {
+       assertActive();
+@@ -682,6 +672,7 @@ export function createAgentHarnessHostCapabilities(params: AgentHarnessHostCapab
+       );
+     },
+   });
++  const close = lifetime.bindCapabilities(capabilities);
+   return {
+     capabilities,
+     setInputAttachmentReadAllowed: media.setInputAttachmentReadAllowed,
+@@ -713,9 +704,16 @@ export function createAgentHarnessHostCapabilities(params: AgentHarnessHostCapab
+           run,
+         );
+       } finally {
+-        release?.();
++        try {
++          if (configuredMcp.used) {
++            close();
++            await configuredMcp.joinCleanup();
++          }
++        } finally {
++          release?.();
++        }
+       }
+     },
+-    close: lifetime.bindCapabilities(capabilities),
++    close,
+   };
+ }
+diff --git a/src/agents/harness/host-configured-mcp.test.ts b/src/agents/harness/host-configured-mcp.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..1b91fa3caaaa2d71ffec98800d74158ecc486fc1
+--- /dev/null
++++ b/src/agents/harness/host-configured-mcp.test.ts
+@@ -0,0 +1,772 @@
++import { randomUUID } from "node:crypto";
++import path from "node:path";
++import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
++import { Server } from "@modelcontextprotocol/sdk/server/index.js";
++import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
++import type { Tool } from "@modelcontextprotocol/sdk/types.js";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { createDeferred } from "../../../test/helpers/promise.js";
++import {
++  loadSessionEntry,
++  upsertSessionEntryCore,
++} from "../../config/sessions/session-accessor.js";
++import type { OpenClawConfig } from "../../config/types.openclaw.js";
++import { getPluginToolMeta } from "../../plugins/tool-metadata.js";
++import {
++  buildRunUserTurnIdempotencyKey,
++  createUserTurnTranscriptRecorder,
++} from "../../sessions/user-turn-transcript.js";
++import { createTestGatewayScheduler } from "../../test-utils/gateway-scheduler-clock.js";
++import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
++import {
++  createOperationalRunInstanceRef,
++  prepareAgentRunAdmission,
++} from "../admitted-run-context.js";
++import {
++  disposeAllSessionMcpRuntimes,
++  setSessionMcpRuntimeScheduler,
++} from "../agent-bundle-mcp-manager-api.js";
++import { getSessionMcpRuntimeTestManager } from "../agent-bundle-mcp-manager.test-support.js";
++import * as materialize from "../agent-bundle-mcp-materialize.js";
++import * as agentTools from "../agent-tools.async.js";
++import * as beforeToolPolicy from "../agent-tools.before-tool-call.policy.js";
++import { OpenClawStdioClientTransport } from "../mcp-stdio-transport.js";
++import * as mcpTransport from "../mcp-transport.js";
++import { createAgentCleanupScope } from "../run-cleanup-timeout.js";
++import { attachToolAllowlistIntersection } from "../tool-policy.js";
++import { getGatewayToolCallerIdentity } from "../tools/gateway-caller-context.js";
++import { createAgentHarnessHostCapabilities } from "./host-capability.js";
++
++afterEach(() => vi.restoreAllMocks());
++
++// Replace only process I/O while retaining the host's concrete transport contract.
++class FixtureStdioTransport extends OpenClawStdioClientTransport {
++  constructor(private readonly linked: InMemoryTransport) {
++    super({ command: process.execPath, args: ["never-spawned"] });
++  }
++  override async start() {
++    this.linked.onmessage = (message) => this.onmessage?.(message);
++    this.linked.onerror = (error) => this.onerror?.(error);
++    await this.linked.start();
++  }
++  override async send(message: Parameters<OpenClawStdioClientTransport["send"]>[0]) {
++    await this.linked.send(message);
++  }
++  override async close() {
++    await this.linked.close();
++    await super.close();
++  }
++}
++
++type Attempt = Parameters<typeof createAgentHarnessHostCapabilities>[0]["attempt"];
++const surfaceOptions = {
++  includeConfiguredMcp: true,
++  includeCoreTools: false,
++  toolConstructionPlan: {
++    includeBaseCodingTools: false,
++    includeShellTools: false,
++    includeChannelTools: false,
++    includeOpenClawTools: false,
++    includePluginTools: false,
++  },
++};
++
++async function fixture(
++  run: (f: Awaited<ReturnType<typeof prepare>>) => Promise<void>,
++  overrides: Partial<Attempt> = {},
++) {
++  await withOpenClawTestState({ label: "host-configured-mcp" }, async (state) => {
++    const f = await prepare(state, overrides);
++    try {
++      await run(f);
++    } finally {
++      f.host.close();
++      await disposeAllSessionMcpRuntimes();
++      await f.scheduler.stop();
++      f.admission.close();
++      await Promise.all(f.servers.map((server) => server.close()));
++    }
++  });
++}
++
++async function prepare(
++  state: Parameters<Parameters<typeof withOpenClawTestState>[1]>[0],
++  overrides: Partial<Attempt>,
++) {
++  const runId = randomUUID();
++  const target = {
++    agentId: "main",
++    sessionId: runId,
++    sessionKey: `agent:main:${runId}`,
++    storePath: path.join(state.sessionsDir(), "sessions.json"),
++  };
++  await upsertSessionEntryCore(target, {
++    sessionId: runId,
++    updatedAt: 1,
++    activeWriterRunId: runId,
++  });
++  const recorder = createUserTurnTranscriptRecorder({
++    input: { text: "fixture", timestamp: 1, idempotencyKey: buildRunUserTurnIdempotencyKey(runId) },
++    target: { ...target, sessionEntry: loadSessionEntry(target) },
++  });
++  const config: OpenClawConfig = {
++    plugins: { enabled: false },
++    mcp: { servers: { fixture: { command: process.execPath, args: ["never-spawned"] } } },
++  };
++  const controller = new AbortController();
++  const attempt = {
++    ...target,
++    runId,
++    config,
++    sessionTarget: target,
++    workspaceDir: state.workspaceDir,
++    cwd: state.workspaceDir,
++    agentDir: state.agentDir(),
++    abortSignal: controller.signal,
++    userTurnTranscriptRecorder: recorder,
++    provider: "synthetic",
++    modelId: "synthetic",
++    ...overrides,
++  };
++  const admission = prepareAgentRunAdmission({
++    cfg: attempt.config ?? {},
++    facts: {
++      runId,
++      agentId: "main",
++      ingress: { kind: "system", boundary: "host-mcp-test", state: "present" },
++    },
++    operationalRunInstance: createOperationalRunInstanceRef(runId),
++  });
++  const admittedRunContext = await admission.admit("plugin-harness", `harness-${runId}`);
++  const scheduler = createTestGatewayScheduler();
++  await setSessionMcpRuntimeScheduler(scheduler);
++  const servers: Server[] = [];
++  const calls = vi.fn();
++  const protocol: {
++    tools?: Tool[];
++    beforeList?: () => Promise<void>;
++    beforeCall?: (signal: AbortSignal) => Promise<void>;
++  } = {};
++  const connections = vi.spyOn(mcpTransport, "resolveMcpTransport").mockImplementation((name) => {
++    // This is the sole substituted I/O boundary. Config, manager, catalog,
++    // materializer, policy, factory, invocation and settlement remain real.
++    expect(name).toBe("fixture");
++    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
++    const server = new Server({ name: "fixture", version: "1" }, { capabilities: { tools: {} } });
++    server.setRequestHandler(ListToolsRequestSchema, async () => {
++      await protocol.beforeList?.();
++      return {
++        tools: protocol.tools ?? [
++          {
++            name: "get_status",
++            description: "Read synthetic status",
++            inputSchema: {
++              type: "object" as const,
++              properties: { value: { type: "string" } },
++              additionalProperties: false,
++            },
++          },
++        ],
++      };
++    });
++    server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
++      calls(request.params);
++      await protocol.beforeCall?.(extra.signal);
++      return { content: [{ type: "text", text: "synthetic-status" }] };
++    });
++    servers.push(server);
++    void server.connect(serverTransport);
++    return {
++      transport: new FixtureStdioTransport(clientTransport),
++      transportType: "stdio",
++      description: "in-memory fixture",
++      connectionTimeoutMs: 1000,
++      requestTimeoutMs: 1000,
++      supportsParallelToolCalls: false,
++    };
++  });
++  const host = createAgentHarnessHostCapabilities({
++    attempt: { ...attempt, admittedRunContext },
++    pluginId: "fixture-native",
++  });
++  const cap = host.capabilities;
++  const create = () =>
++    cap.createToolSurfaceAsync!({
++      ...surfaceOptions,
++      config: attempt.config,
++      workspaceDir: state.workspaceDir,
++      cwd: state.workspaceDir,
++    });
++  return {
++    host,
++    cap,
++    create,
++    attempt,
++    admission,
++    controller,
++    scheduler,
++    servers,
++    calls,
++    connections,
++    protocol,
++    createSibling: () =>
++      createAgentHarnessHostCapabilities({
++        attempt: { ...attempt, admittedRunContext },
++        pluginId: "fixture-native",
++      }),
++    manager: getSessionMcpRuntimeTestManager(),
++  };
++}
++
++describe("host-owned configured MCP surface", () => {
++  it("advertises the optional configured MCP capability only on the real host", async () =>
++    fixture(async ({ cap }) => {
++      expect(Reflect.get(cap, "supportsConfiguredMcpTools")).toBe(true);
++    }));
++
++  it("enrolls real configured MCP exact objects for canonical idempotent invocation", async () =>
++    fixture(async (f) => {
++      await f.host.runWithScope(async () => {
++        await f.cap.prepareTranscript!();
++        const tools = await f.create();
++        expect(tools.map((tool) => tool.name)).toEqual(["fixture__get_status"]);
++        const tool = tools[0]!;
++        expect(getPluginToolMeta(tool)?.mcp).toMatchObject({
++          serverName: "fixture",
++          toolName: "get_status",
++          operation: "tool",
++        });
++        await expect(
++          f.cap.invokeTool!({ tool: { ...tool }, input: {}, requestId: "foreign" }),
++        ).rejects.toThrow("does not belong");
++        const first = await f.cap.invokeTool!({ tool, input: {}, requestId: "once" });
++        expect(first.isError).toBe(false);
++        expect(first.result.content).toEqual([{ type: "text", text: "synthetic-status" }]);
++        await f.cap.invokeTool!({ tool, input: {}, requestId: "once" });
++        await expect(
++          f.cap.invokeTool!({ tool, input: { value: "changed" }, requestId: "once" }),
++        ).rejects.toThrow("identity reused");
++        expect(f.calls).toHaveBeenCalledTimes(1);
++        const snapshot = await f.cap.readTurnSnapshot!();
++        expect(snapshot.toolMetas).toMatchObject([
++          { toolName: "fixture__get_status", isError: false },
++        ]);
++        expect(snapshot.messagesSnapshot.map((message) => message.role)).toEqual([
++          "user",
++          "assistant",
++          "toolResult",
++        ]);
++      });
++      expect(f.manager.totalActiveLeasesForSession(f.attempt.sessionId!)).toBe(0);
++    }));
++
++  it("keeps sync and default async factories free of MCP acquisition", async () =>
++    fixture(async (f) => {
++      const acquire = vi.spyOn(f.manager, "acquire");
++      const options = { ...surfaceOptions, includeConfiguredMcp: false, config: f.attempt.config };
++      expect(await f.cap.createToolSurfaceAsync!(options)).toEqual([]);
++      expect(f.cap.createToolSurface!(options)).toEqual([]);
++      expect(acquire).not.toHaveBeenCalled();
++      expect(f.connections).not.toHaveBeenCalled();
++    }));
++
++  it("preserves default host scope liveness until explicit close", async () =>
++    fixture(async (f) => {
++      await f.host.runWithScope(async () => {
++        await f.cap.createToolSurfaceAsync!({ ...surfaceOptions, includeConfiguredMcp: false });
++      });
++      expect(() => f.cap.assertActive()).not.toThrow();
++    }));
++
++  it.each([
++    ["disabled tools", { disableTools: true }],
++    ["empty allow", { toolsAllow: [] }],
++    ["core-only allow", { toolsAllow: ["read"] }],
++    ["empty intersection", { toolsAllow: attachToolAllowlistIntersection(["*"], [["*"], []]) }],
++    ["absent MCP", { config: { plugins: { enabled: false } } }],
++    [
++      "disabled server",
++      {
++        config: {
++          plugins: { enabled: false },
++          mcp: {
++            servers: {
++              fixture: { command: process.execPath, enabled: false },
++            },
++          },
++        },
++      },
++    ],
++    ["server override denial", { toolOverrides: { mcpServers: { fixture: false } } }],
++    [
++      "global server denial",
++      {
++        config: {
++          plugins: { enabled: false },
++          tools: { deny: ["fixture__*"] },
++          mcp: { servers: { fixture: { command: process.execPath } } },
++        },
++      },
++    ],
++    [
++      "unknown override",
++      { config: { plugins: { enabled: false } }, toolOverrides: { mcpServers: { unknown: true } } },
++    ],
++  ] satisfies [string, Partial<Attempt>][])("does not acquire for %s", async (_label, overrides) =>
++    fixture(async (f) => {
++      const acquire = vi.spyOn(f.manager, "acquire");
++      await f.host.runWithScope(async () => expect(await f.create()).toEqual([]));
++      expect(acquire).not.toHaveBeenCalled();
++      expect(f.connections).not.toHaveBeenCalled();
++    }, overrides),
++  );
++
++  it.each([
++    ["exact", ["fixture__get_status"], undefined, true],
++    ["plugin group", ["group:plugins"], undefined, true],
++    ["bundle group", ["bundle-mcp"], undefined, true],
++    ["unknown tool", ["fixture__missing"], undefined, false],
++    ["requested narrowing", ["group:plugins"], ["fixture__missing"], false],
++    ["requested widening", ["fixture__missing"], ["*"], false],
++    [
++      "intersection",
++      attachToolAllowlistIntersection(["*"], [["bundle-mcp"], ["fixture__missing"]]),
++      ["*"],
++      false,
++    ],
++  ] satisfies [string, string[], string[] | undefined, boolean][])(
++    "preserves %s allow policy",
++    async (_label, toolsAllow, runtimeToolAllowlist, allowed) =>
++      fixture(
++        async (f) => {
++          await f.host.runWithScope(async () => {
++            const tools = await f.cap.createToolSurfaceAsync!({
++              ...surfaceOptions,
++              config: f.attempt.config,
++              runtimeToolAllowlist,
++            });
++            expect(tools.map((tool) => tool.name)).toEqual(allowed ? ["fixture__get_status"] : []);
++          });
++          expect(f.calls).not.toHaveBeenCalled();
++          expect(f.manager.totalActiveLeasesForSession(f.attempt.sessionId!)).toBe(0);
++        },
++        { toolsAllow },
++      ),
++  );
++
++  it.each([
++    ["session tool denial", { toolOverrides: { mcpToolsDeny: { fixture: ["get_status"] } } }],
++    [
++      "tool filter",
++      {
++        config: {
++          plugins: { enabled: false },
++          mcp: {
++            servers: {
++              fixture: { command: process.execPath, toolFilter: { exclude: ["get_status"] } },
++            },
++          },
++        },
++      },
++    ],
++    [
++      "agent policy",
++      {
++        config: {
++          plugins: { enabled: false },
++          agents: {
++            entries: {
++              main: { tools: { deny: ["fixture__get_status"] } },
++            },
++          },
++          mcp: { servers: { fixture: { command: process.execPath } } },
++        },
++      },
++    ],
++  ] satisfies [string, Partial<Attempt>][])(
++    "does not enroll %s inventory",
++    async (_label, overrides) =>
++      fixture(async (f) => {
++        await f.host.runWithScope(async () => expect(await f.create()).toEqual([]));
++        expect(f.calls).not.toHaveBeenCalled();
++      }, overrides),
++  );
++
++  it("uses captured MCP config and overrides, never forged factory policy or sender", async () =>
++    fixture(
++      async (f) => {
++        f.attempt.config!.mcp!.servers!.fixture!.enabled = true;
++        await f.host.runWithScope(async () => {
++          const tools = await f.cap.createToolSurfaceAsync!({
++            ...surfaceOptions,
++            config: {
++              plugins: { enabled: false },
++              mcp: { servers: { foreign: { command: process.execPath } } },
++            },
++            senderId: "forged-sender",
++            runtimeToolAllowlist: ["*"],
++          });
++          expect(tools).toEqual([]);
++        });
++        expect(f.connections).not.toHaveBeenCalled();
++      },
++      { toolOverrides: { mcpServers: { fixture: false } } },
++    ));
++
++  it("rejects invalid arguments before real MCP execution", async () =>
++    fixture(async (f) => {
++      await f.host.runWithScope(async () => {
++        await f.cap.prepareTranscript!();
++        const [tool] = await f.create();
++        expect(
++          (await f.cap.invokeTool!({ tool: tool!, input: { value: 123 }, requestId: "bad" }))
++            .isError,
++        ).toBe(true);
++        expect(f.calls).not.toHaveBeenCalled();
++      });
++    }));
++
++  it.each(["abort", "source"] as const)(
++    "owns a late acquisition after %s cancellation",
++    async (kind) =>
++      fixture(async (f) => {
++        const entered = createDeferred();
++        const resume = createDeferred();
++        const acquire = f.manager.acquire.bind(f.manager);
++        let release: ReturnType<typeof vi.fn<() => void>> | undefined;
++        vi.spyOn(f.manager, "acquire").mockImplementation(async (params) => {
++          const lease = await acquire(params);
++          release = vi.fn(lease.releaseLease);
++          lease.releaseLease = release;
++          entered.resolve();
++          await resume.promise;
++          return lease;
++        });
++        let scopeFinished = false;
++        let preparing: Promise<unknown> | undefined;
++        const scope = f.host
++          .runWithScope(async () => {
++            preparing = f.create();
++            void preparing.catch(() => {});
++            await entered.promise;
++            if (kind === "abort") {
++              f.controller.abort(new Error("fixture cancellation"));
++            } else {
++              f.admission.close();
++            }
++            // The caller deliberately abandons preparation, like an outer abort race.
++          })
++          .finally(() => {
++            scopeFinished = true;
++          });
++        await entered.promise;
++        await new Promise((resolve) => {
++          setImmediate(resolve);
++        });
++        expect(scopeFinished).toBe(false);
++        resume.resolve();
++        await scope;
++        await expect(preparing).rejects.toThrow();
++        expect(release).toHaveBeenCalledTimes(1);
++        expect(f.connections).not.toHaveBeenCalled();
++        expect(f.manager.totalActiveLeasesForSession(f.attempt.sessionId!)).toBe(0);
++      }),
++  );
++
++  it("owns opt-in preparation before the base factory resolves", async () =>
++    fixture(async (f) => {
++      const entered = createDeferred();
++      const resume = createDeferred();
++      const real = agentTools.createOpenClawCodingToolsInternalAsync;
++      vi.spyOn(agentTools, "createOpenClawCodingToolsInternalAsync").mockImplementationOnce(
++        async (...args) => {
++          const tools = await real(...args);
++          entered.resolve();
++          await resume.promise;
++          return tools;
++        },
++      );
++      let preparing: Promise<unknown> | undefined;
++      let closed = false;
++      const scope = f.host
++        .runWithScope(async () => {
++          preparing = f.create();
++          void preparing.catch(() => {});
++          await entered.promise;
++        })
++        .finally(() => {
++          closed = true;
++        });
++      await entered.promise;
++      await new Promise((resolve) => {
++        setImmediate(resolve);
++      });
++      const observedEarlyClose = closed;
++      resume.resolve();
++      await scope;
++      const outcome = await Promise.allSettled([preparing]);
++      expect(observedEarlyClose).toBe(false);
++      expect(outcome[0]?.status).toBe("rejected");
++      expect(f.connections).not.toHaveBeenCalled();
++      expect(f.manager.totalActiveLeasesForSession(f.attempt.sessionId!)).toBe(0);
++    }));
++
++  it("releases exactly once when materialization fails", async () =>
++    fixture(async (f) => {
++      const acquire = f.manager.acquire.bind(f.manager);
++      let release: ReturnType<typeof vi.fn<() => void>> | undefined;
++      vi.spyOn(f.manager, "acquire").mockImplementation(async (params) => {
++        const lease = await acquire(params);
++        release = vi.fn(lease.releaseLease);
++        lease.releaseLease = release;
++        vi.spyOn(lease.runtime, "getCatalog").mockRejectedValueOnce(
++          new Error("fixture catalog build failure"),
++        );
++        return lease;
++      });
++      await f.host.runWithScope(async () => {
++        await expect(f.create()).rejects.toThrow("fixture catalog build failure");
++      });
++      expect(release).toHaveBeenCalledTimes(1);
++      expect(f.manager.totalActiveLeasesForSession(f.attempt.sessionId!)).toBe(0);
++    }));
++
++  it("rejects another host's exact object and preserves the shared session runtime", async () =>
++    fixture(async (f) => {
++      await f.host.runWithScope(async () => {
++        await f.cap.prepareTranscript!();
++        const [tool] = await f.create();
++        const sibling = f.createSibling();
++        await sibling.runWithScope(async () => {
++          const [foreign] = await sibling.capabilities.createToolSurfaceAsync!(surfaceOptions);
++          expect(f.manager.totalActiveLeasesForSession(f.attempt.sessionId!)).toBe(2);
++          await expect(
++            f.cap.invokeTool!({ tool: foreign!, input: {}, requestId: "foreign-host" }),
++          ).rejects.toThrow("does not belong");
++          const [bound] = f.cap.bindToolSurface([{ ...tool! }]);
++          await expect(
++            f.cap.invokeTool!({ tool: bound!, input: {}, requestId: "foreign-bound" }),
++          ).rejects.toThrow("does not belong");
++        });
++        expect(f.manager.totalActiveLeasesForSession(f.attempt.sessionId!)).toBe(1);
++        expect(
++          (await f.cap.invokeTool!({ tool: tool!, input: {}, requestId: "shared-survivor" }))
++            .isError,
++        ).toBe(false);
++      });
++      expect(f.manager.totalActiveLeasesForSession(f.attempt.sessionId!)).toBe(0);
++      expect(f.manager.listSessionIds()).toContain(f.attempt.sessionId);
++      expect(f.calls).toHaveBeenCalledTimes(1);
++    }));
++
++  it.each(["plugin-before-tool-call", "plugin-approval", "plugin-approval-unavailable"] as const)(
++    "retains host %s veto and captured gateway caller before MCP dispatch",
++    async (deniedReason) =>
++      fixture(async (f) => {
++        await f.host.runWithScope(async () => {
++          await f.cap.prepareTranscript!();
++          const [tool] = await f.create();
++          const policy = vi
++            .spyOn(beforeToolPolicy, "runBeforeToolCallHook")
++            .mockImplementationOnce(async ({ ctx }) => {
++              expect(ctx?.sessionId).toBe(f.attempt.sessionId);
++              expect(ctx?.agentId).toBe("main");
++              expect(getGatewayToolCallerIdentity()?.operationalRunInstance?.runId).toBe(
++                f.attempt.runId,
++              );
++              return { blocked: true, kind: "veto", deniedReason, reason: "synthetic policy veto" };
++            });
++          expect(
++            (await f.cap.invokeTool!({ tool: tool!, input: {}, requestId: deniedReason })).isError,
++          ).toBe(true);
++          expect(policy).toHaveBeenCalledOnce();
++          expect(f.calls).not.toHaveBeenCalled();
++        });
++      }),
++  );
++
++  it("does not fabricate a requester from factory input", async () =>
++    fixture(
++      async (f) => {
++        await f.host.runWithScope(async () => {
++          expect(
++            await f.cap.createToolSurfaceAsync!({ ...surfaceOptions, senderId: "forged" }),
++          ).toEqual([]);
++        });
++        expect(f.connections).not.toHaveBeenCalled();
++      },
++      {
++        config: {
++          plugins: { enabled: false },
++          mcp: {
++            servers: {
++              fixture: {
++                url: "https://fixture.invalid/mcp",
++                auth: "oauth",
++                oauth: { identity: "per-requester" },
++              },
++            },
++          },
++        },
++      },
++    ));
++
++  it("keeps malformed schema inventory non-callable", async () =>
++    fixture(async (f) => {
++      f.protocol.tools = [
++        {
++          name: "malformed",
++          inputSchema: {
++            type: "object",
++            properties: { value: { type: "not-a-json-type" } },
++          },
++        },
++      ];
++      await f.host.runWithScope(async () => expect(await f.create()).toEqual([]));
++      expect(f.calls).not.toHaveBeenCalled();
++      expect(f.manager.totalActiveLeasesForSession(f.attempt.sessionId!)).toBe(0);
++    }));
++
++  it("owns discovery until its late materialized view is disposed", async () =>
++    fixture(async (f) => {
++      const entered = createDeferred();
++      const resume = createDeferred();
++      f.protocol.beforeList = async () => {
++        entered.resolve();
++        await resume.promise;
++      };
++      const acquire = f.manager.acquire.bind(f.manager);
++      let release: ReturnType<typeof vi.fn<() => void>> | undefined;
++      vi.spyOn(f.manager, "acquire").mockImplementation(async (params) => {
++        const lease = await acquire(params);
++        release = vi.fn(lease.releaseLease);
++        lease.releaseLease = release;
++        return lease;
++      });
++      let preparing: Promise<unknown> | undefined;
++      let closed = false;
++      const scope = f.host
++        .runWithScope(async () => {
++          preparing = f.create();
++          void preparing.catch(() => {});
++          await entered.promise;
++          f.controller.abort(new Error("cancel discovery"));
++        })
++        .finally(() => {
++          closed = true;
++        });
++      await entered.promise;
++      await new Promise((resolve) => {
++        setImmediate(resolve);
++      });
++      expect(closed).toBe(false);
++      expect(release).not.toHaveBeenCalled();
++      resume.resolve();
++      await scope;
++      await expect(preparing).rejects.toThrow();
++      expect(release).toHaveBeenCalledTimes(1);
++      expect(f.manager.totalActiveLeasesForSession(f.attempt.sessionId!)).toBe(0);
++      expect(f.calls).not.toHaveBeenCalled();
++    }));
++
++  it("cancels in-flight MCP I/O and retains canonical error settlement", async () =>
++    fixture(async (f) => {
++      const entered = createDeferred();
++      const cancelled = createDeferred();
++      f.protocol.beforeCall = async (signal) => {
++        entered.resolve();
++        await new Promise<void>((resolve) => {
++          signal.addEventListener(
++            "abort",
++            () => {
++              cancelled.resolve();
++              resolve();
++            },
++            { once: true },
++          );
++        });
++      };
++      await f.host.runWithScope(async () => {
++        await f.cap.prepareTranscript!();
++        const [tool] = await f.create();
++        const call = f.cap.invokeTool!({ tool: tool!, input: {}, requestId: "cancel" });
++        const rejected = expect(call).rejects.toThrow();
++        await entered.promise;
++        f.controller.abort(new Error("cancel call"));
++        await rejected;
++        await cancelled.promise;
++      });
++      const snapshot = await f.cap.readSettledTurnSnapshot!();
++      expect(snapshot.toolMetas).toHaveLength(1);
++      expect(f.calls).toHaveBeenCalledTimes(1);
++      expect(f.manager.totalActiveLeasesForSession(f.attempt.sessionId!)).toBe(0);
++    }));
++
++  it("cleans a real view if exact-object publication cannot bind its executor", async () =>
++    fixture(async (f) => {
++      const real = materialize.materializeBundleMcpToolsForRun;
++      let dispose: ReturnType<typeof vi.fn<() => Promise<void>>> | undefined;
++      vi.spyOn(materialize, "materializeBundleMcpToolsForRun").mockImplementationOnce(
++        async (params) => {
++          const view = await real(params);
++          dispose = vi.fn(view.dispose);
++          view.dispose = dispose;
++          // Fault at the publication boundary, not a fake host-created tool.
++          Object.defineProperty(view.tools[0]!, "execute", {
++            get() {
++              throw new Error("fixture publication failure");
++            },
++          });
++          return view;
++        },
++      );
++      await f.host.runWithScope(
++        async () => await expect(f.create()).rejects.toThrow("fixture publication failure"),
++      );
++      expect(dispose).toHaveBeenCalledTimes(1);
++      expect(f.manager.totalActiveLeasesForSession(f.attempt.sessionId!)).toBe(0);
++    }));
++
++  it("joins view disposal once and quarantines an uncertain cleanup", async () =>
++    fixture(async (f) => {
++      const materializeReal = materialize.materializeBundleMcpToolsForRun;
++      const disposalEntered = createDeferred();
++      const disposalResume = createDeferred();
++      let dispose: ReturnType<typeof vi.fn<() => Promise<void>>> | undefined;
++      vi.spyOn(materialize, "materializeBundleMcpToolsForRun").mockImplementationOnce(
++        async (params) => {
++          const view = await materializeReal(params);
++          const realDispose = view.dispose;
++          dispose = vi.fn(async () => {
++            disposalEntered.resolve();
++            await disposalResume.promise;
++            await realDispose();
++            throw new Error("fixture uncertain disposal");
++          });
++          view.dispose = dispose;
++          return view;
++        },
++      );
++      const cleanupScope = createAgentCleanupScope();
++      let scopeFinished = false;
++      const scope = cleanupScope
++        .run(() =>
++          f.host.runWithScope(async () => {
++            await f.create();
++            f.host.close();
++            f.host.close();
++          }),
++        )
++        .finally(() => {
++          scopeFinished = true;
++        });
++      const rejected = expect(scope).rejects.toThrow("cleanup is uncertain");
++      await disposalEntered.promise;
++      expect(scopeFinished).toBe(false);
++      disposalResume.resolve();
++      await rejected;
++      expect(dispose).toHaveBeenCalledTimes(1);
++      expect(cleanupScope.outcome).toBe("uncertain");
++      expect(() => f.cap.assertActive()).toThrow();
++    }));
++});
+diff --git a/src/agents/harness/host-configured-mcp.ts b/src/agents/harness/host-configured-mcp.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a195d2b94b9185ced9ad218a8fee3aa784a39ea2
+--- /dev/null
++++ b/src/agents/harness/host-configured-mcp.ts
+@@ -0,0 +1,274 @@
++import type { OpenClawConfig } from "../../config/types.openclaw.js";
++import { getPluginToolMeta } from "../../plugins/tool-metadata.js";
++import { findJsonSchemaShapeError } from "../../shared/json-schema-defaults.js";
++import { acquireSessionMcpRuntime } from "../agent-bundle-mcp-manager-api.js";
++import { releaseSessionMcpRuntime } from "../agent-bundle-mcp-manager-cleanup.js";
++import { materializeBundleMcpToolsForRun } from "../agent-bundle-mcp-materialize.js";
++import { TOOL_NAME_SEPARATOR } from "../agent-bundle-mcp-names.js";
++import { runWithSessionMcpRequestSignal } from "../agent-bundle-mcp-request-context.js";
++import { loadSessionMcpConfig } from "../agent-bundle-mcp-runtime-config.js";
++import { prepareConversationCapabilityProfile } from "../conversation-capability-profile.js";
++import { applyFinalEffectiveToolPolicy } from "../embedded-agent-runner/effective-tool-policy.js";
++import { log } from "../embedded-agent-runner/logger.js";
++import {
++  applyEmbeddedAttemptToolsAllow,
++  shouldCreateBundleMcpRuntimeForAttempt,
++} from "../embedded-agent-runner/run/attempt-tool-construction-plan.js";
++import { supportsModelTools } from "../model-tool-support.js";
++import { recordAgentCleanupFailure } from "../run-cleanup-timeout.js";
++import { attachToolAllowlistIntersection, readToolAllowlistIntersection } from "../tool-policy.js";
++import { filterRuntimeCompatibleTools } from "../tool-schema-projection.js";
++import type { AnyAgentTool } from "../tools/common.js";
++import type { AgentHarnessHostAttempt } from "./host-capability-internal.types.js";
++import { cloneHostSnapshot } from "./host-snapshot.js";
++
++// Preserve the core allowlist's out-of-band intersection when detaching inputs.
++function captureAllowlist(allow: string[] | undefined): string[] | undefined {
++  if (!allow) {
++    return undefined;
++  }
++  const copy = [...allow];
++  const intersection = readToolAllowlistIntersection(allow);
++  return intersection
++    ? attachToolAllowlistIntersection(
++        copy,
++        intersection.map((entry) => Array.from(entry)),
++      )
++    : copy;
++}
++
++/** Internal owner, captured before plugin handoff; never accepts server/client authority. */
++export function bindHostConfiguredMcp(params: {
++  attempt: AgentHarnessHostAttempt;
++  config: OpenClawConfig | undefined;
++  assertActive: () => void;
++  signal: AbortSignal;
++}) {
++  const { attempt, config, signal } = params;
++  const workspaceDir = attempt.workspaceDir ?? attempt.cwd;
++  const sessionId = attempt.sessionId;
++  const agentId = attempt.agentId;
++  const storeAdmission =
++    !attempt.sessionManager && attempt.sessionPersistence !== "detached"
++      ? attempt.admittedRunContext.operationalRunInstance
++      : undefined;
++  const toolsAllow = captureAllowlist(attempt.toolsAllow);
++  const toolsEnabled =
++    !attempt.disableTools &&
++    attempt.trigger !== "memory" &&
++    !attempt.modelRun &&
++    attempt.promptMode !== "none" &&
++    (!attempt.model || supportsModelTools(attempt.model));
++  const policyInputs = cloneHostSnapshot({
++    config,
++    agentId,
++    sessionId,
++    runId: attempt.runId,
++    sessionKey: attempt.sandboxSessionKey ?? attempt.sessionKey,
++    runSessionKey: attempt.sessionKey,
++    sandboxSessionKey: attempt.sandboxSessionKey,
++    modelProvider: attempt.provider,
++    modelId: attempt.modelId,
++    messageProvider: attempt.messageProvider ?? attempt.messageChannel,
++    messageChannel: attempt.messageChannel,
++    conversationToolPolicy: attempt.conversationToolPolicy,
++    agentAccountId: attempt.agentAccountId,
++    groupId: attempt.groupId,
++    groupChannel: attempt.groupChannel,
++    groupSpace: attempt.groupSpace,
++    spawnedBy: attempt.spawnedBy,
++    senderId: attempt.senderId,
++    senderName: attempt.senderName,
++    senderUsername: attempt.senderUsername,
++    senderE164: attempt.senderE164,
++    senderIsOwner: attempt.senderIsOwner,
++    sandboxToolPolicy: attempt.sandbox?.enabled ? attempt.sandbox.tools : undefined,
++    inputProvenance: attempt.inputProvenance,
++    scheduledToolPolicy: attempt.scheduledToolPolicy,
++    runtimePluginToolGrant: attempt.runtimePluginToolGrant,
++    workspaceDir,
++  });
++  // This is an opaque core capability, not cloneable data or plugin-supplied policy.
++  const trustedInternalHandoff = attempt.trustedInternalHandoff;
++  const mcpInputs = cloneHostSnapshot({
++    cfg: config,
++    sessionKey: attempt.sessionKey,
++    agentDir: attempt.agentDir,
++    requesterSenderId: attempt.senderId,
++    agentAccountId: attempt.agentAccountId,
++    messageChannel: attempt.messageChannel ?? attempt.messageProvider,
++    toolOverrides: attempt.toolOverrides,
++  });
++  const pending = new Set<Promise<void>>();
++  const cleanups = new Set<() => Promise<void>>();
++  const failures = new Set<unknown>();
++  let closed = false;
++  let used = false;
++  const assertCurrent = () => {
++    params.assertActive();
++    signal.throwIfAborted();
++    if (closed) {
++      throw new Error("configured MCP host scope is closed");
++    }
++  };
++  const ownCleanup = (dispose: () => Promise<void>) => {
++    let cleanup: Promise<void> | undefined;
++    const release = () => {
++      cleanup ??= Promise.resolve()
++        .then(dispose)
++        .catch((error: unknown) => {
++          failures.add(error);
++          recordAgentCleanupFailure();
++          throw error;
++        });
++      return cleanup;
++    };
++    cleanups.add(release);
++    return release;
++  };
++  const close = () => {
++    closed = true;
++    for (const release of cleanups) {
++      void release().catch(() => {});
++    }
++  };
++  signal.addEventListener("abort", close, { once: true });
++
++  return {
++    close,
++    get used() {
++      return used;
++    },
++    async joinCleanup() {
++      close();
++      // The acquisition itself is owned before its first await. A plugin's
++      // outer abort race cannot abandon a lease that resolves after closure.
++      await Promise.all(pending);
++      await Promise.allSettled([...cleanups].map((release) => release()));
++      signal.removeEventListener("abort", close);
++      if (failures.size) {
++        recordAgentCleanupFailure();
++        throw new AggregateError([...failures], "Configured MCP cleanup is uncertain");
++      }
++    },
++    prepare<T>(
++      createBaseTools: () => Promise<AnyAgentTool[]>,
++      requestedAllow: string[] | undefined,
++      publish: (tools: AnyAgentTool[]) => T,
++    ): Promise<T> {
++      used = true;
++      const requested = captureAllowlist(requestedAllow);
++      const operation = runWithSessionMcpRequestSignal(signal, async () => {
++        assertCurrent();
++        const baseTools = await createBaseTools();
++        assertCurrent();
++        const profile = await prepareConversationCapabilityProfile({
++          ...policyInputs,
++          trustedInternalHandoff,
++        });
++        assertCurrent();
++        const mcpConfig = {
++          ...mcpInputs,
++          workspaceDir: workspaceDir ?? "",
++          toolDenylist: profile.policy.explicitToolDenylist,
++        };
++        const enabled = (allow: string[] | undefined) =>
++          shouldCreateBundleMcpRuntimeForAttempt({
++            toolsEnabled,
++            toolsAllow: allow,
++            resolveConfiguredMcpNamespaces: () => {
++              const { loaded, safeServerNamesByServer } = loadSessionMcpConfig({
++                ...mcpConfig,
++                logDiagnostics: false,
++              });
++              return Object.keys(config?.mcp?.servers ?? {}).flatMap((name) => {
++                const safeName = Object.hasOwn(loaded.mcpServers, name)
++                  ? safeServerNamesByServer.get(name)
++                  : undefined;
++                return safeName ? [`${safeName}${TOOL_NAME_SEPARATOR}`] : [];
++              });
++            },
++          });
++        if (!enabled(toolsAllow) || !enabled(requested)) {
++          return publish(baseTools);
++        }
++        if (!workspaceDir || !sessionId) {
++          throw new Error("Configured MCP requires a captured workspace and session");
++        }
++        const { loaded } = loadSessionMcpConfig({ ...mcpConfig, logDiagnostics: false });
++        if (Object.keys(loaded.mcpServers).length === 0) {
++          return publish(baseTools);
++        }
++        assertCurrent();
++        const acquisition = await acquireSessionMcpRuntime({
++          ...mcpConfig,
++          sessionId,
++          agentId,
++          storeAdmission,
++        });
++        let dispose = async () => {
++          try {
++            await releaseSessionMcpRuntime(acquisition);
++          } finally {
++            await acquisition.runtime.joinCleanup?.();
++          }
++        };
++        const release = ownCleanup(() => dispose());
++        try {
++          assertCurrent();
++          // Materialization takes ownership synchronously and disposes on build failure.
++          const materializing = materializeBundleMcpToolsForRun({
++            ...acquisition,
++            agentId,
++            reservedToolNames: baseTools.map((tool) => tool.name),
++          });
++          // The materializer now owns the lease, including its failure path.
++          // Closing during catalog discovery must join it, not release it early.
++          dispose = async () => {
++            const view = await materializing.catch(() => undefined);
++            if (view) {
++              await view.dispose();
++            } else {
++              await acquisition.runtime.joinCleanup?.();
++            }
++          };
++          const view = await materializing;
++          assertCurrent();
++          const applyPolicy = (tools: AnyAgentTool[]) =>
++            applyFinalEffectiveToolPolicy({
++              bundledTools: applyEmbeddedAttemptToolsAllow(
++                applyEmbeddedAttemptToolsAllow(tools, toolsAllow, { toolMeta: getPluginToolMeta }),
++                requested,
++                { toolMeta: getPluginToolMeta },
++              ),
++              config,
++              workspaceDir,
++              conversationCapabilityProfile: profile,
++              warn: (message) => log.warn(message),
++            });
++          const tools = filterRuntimeCompatibleTools(applyPolicy(view.tools)).tools.filter(
++            (tool) => {
++              const error = findJsonSchemaShapeError({ ...tool.parameters });
++              if (error) {
++                log.warn(`Configured MCP tool ${tool.name} has an invalid schema: ${error}`);
++              }
++              return !error;
++            },
++          );
++          view.restrictAppTools?.(applyPolicy(view.appTools ?? view.tools));
++          return publish([...baseTools, ...tools]);
++        } catch (error) {
++          await release();
++          throw error;
++        }
++      });
++      const settled = operation.then(
++        () => {},
++        () => {},
++      );
++      pending.add(settled);
++      void settled.then(() => pending.delete(settled));
++      return operation;
++    },
++  };
++}
+diff --git a/src/agents/harness/host-skills.ts b/src/agents/harness/host-skills.ts
+index 613104e9ff4b891028804ccac79bc5919b0f7a8c..3217f432586a6dbe8bce7206f83151745de58ea5 100644
+--- a/src/agents/harness/host-skills.ts
++++ b/src/agents/harness/host-skills.ts
+@@ -6,14 +6,80 @@ import {
+   resolveLocalPathFromRootsSync,
+ } from "../../infra/fs-safe.js";
+ import { prepareSkillLibrarySelection } from "../../skills/library/selection.js";
++import { prepareSkillReadIndex } from "../../skills/runtime/skill-read-index.js";
+ import type { SkillSnapshot } from "../../skills/types.js";
+ import { captureOpenClawStateReadWorkerContext } from "../../state/openclaw-state-worker-context.js";
+ import { resolveSandboxSkillRuntimeInputs } from "../embedded-agent-runner/sandbox-skills.js";
+ import { MAX_SKILL_INSTRUCTION_BYTES, type InstalledSkill } from "../installed-skill-catalog.js";
+ import { prepareInstalledSkillCatalog } from "../installed-skill-runtime.js";
+ import type { SandboxContext } from "../sandbox/types.js";
++import { isToolExecutionAllowed } from "../tool-policy-shared.js";
++import type { AgentHarnessHostAttempt } from "./host-capability-internal.types.js";
++import type { HostToolSurfaceOptions } from "./host-capability-types.js";
+ import { cloneHostSnapshot } from "./host-snapshot.js";
+ 
++/** Capture skill pins and placement-aware construction inputs in their existing owner. */
++export function bindHostSkillInputs(
++  attempt: AgentHarnessHostAttempt,
++  requiredWorkspace: { root: string } | undefined,
++  capturedWorkspaceOptions: Partial<HostToolSurfaceOptions> | undefined,
++  assertCurrent: () => void,
++) {
++  const hostSandboxEnabled = attempt.sandbox?.enabled === true;
++  const skillsSnapshot = attempt.skillsSnapshot
++    ? cloneHostSnapshot(attempt.skillsSnapshot)
++    : undefined;
++  if (skillsSnapshot) {
++    prepareSkillReadIndex(skillsSnapshot);
++  }
++  const getInstalledSkills = bindHostSkillCatalog({
++    snapshot: skillsSnapshot,
++    workspaceDir:
++      capturedWorkspaceOptions?.workspaceDir ??
++      attempt.bootstrapWorkspaceDir ??
++      attempt.workspaceDir ??
++      attempt.cwd ??
++      process.cwd(),
++    sandbox: requiredWorkspace ? capturedWorkspaceOptions?.sandbox : attempt.sandbox,
++    requiredRoot: requiredWorkspace?.root,
++    readable:
++      attempt.operation !== "settled-tool-finalization" &&
++      (!attempt.toolExecutionAllow || isToolExecutionAllowed(attempt.toolExecutionAllow, "read")),
++    assertCurrent,
++  });
++  const skillUsagePaths = attempt.sandbox?.skillUsagePaths
++    ? cloneHostSnapshot(attempt.sandbox.skillUsagePaths)
++    : undefined;
++  // Sandboxes use their materialized snapshot paths, never host library pins.
++  const skillResourceSnapshot = (options: HostToolSurfaceOptions) =>
++    !requiredWorkspace &&
++    !hostSandboxEnabled &&
++    !options?.sandbox?.enabled &&
++    options?.includeCoreTools !== false &&
++    options?.toolConstructionPlan?.includeBaseCodingTools !== false
++      ? skillsSnapshot
++      : undefined;
++  return {
++    skillsSnapshot,
++    skillUsagePaths,
++    skillResourceSnapshot,
++    toolSkillOptions: (
++      options: HostToolSurfaceOptions,
++      effectiveOptions: HostToolSurfaceOptions,
++    ) => {
++      return {
++        skillsSnapshot: options?.skillsSnapshot ?? skillsSnapshot,
++        installedSkills: getInstalledSkills(
++          effectiveOptions.sandbox,
++          effectiveOptions.sessionPermissionPolicy?.root,
++        ),
++        skillUsagePaths: options?.skillUsagePaths ?? skillUsagePaths,
++        pluginExecutionSkillsSnapshot: skillsSnapshot,
++      };
++    },
++  };
++}
++
+ /** Carry the admitted pin's prepared entries through awaited tool construction. */
+ export async function prepareHostSkillLibraryResources(
+   selections: readonly SkillLibrarySelection[],
+diff --git a/src/agents/harness/host-tool-settlement.ts b/src/agents/harness/host-tool-settlement.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6ae891a780a74a3953a2696dac575573bbf581ee
+--- /dev/null
++++ b/src/agents/harness/host-tool-settlement.ts
+@@ -0,0 +1,72 @@
++import { AsyncLocalStorage } from "node:async_hooks";
++import {
++  attachInternalToolExecutionPreparer,
++  getInternalToolExecutionPreparer,
++} from "../../../packages/agent-core/src/internal-hooks.js";
++import type { AgentToolResult } from "../../../packages/agent-core/src/types.js";
++import { copyAgentToolMetadata } from "../agent-tool-metadata.js";
++import type { AnyAgentTool } from "../tools/common.js";
++
++type SettlementScope = {
++  toolCallId: string;
++  claimed: boolean;
++  execution?: Promise<AgentToolResult<unknown>>;
++};
++const settlementScope = new AsyncLocalStorage<SettlementScope>();
++
++/** Host-only custody, not permission: the public bound tool must still admit dispatch. */
++export function settleHostToolExecution(
++  toolCallId: string,
++  invoke: () => Promise<AgentToolResult<unknown>>,
++  rejectPublication: (error: unknown) => void,
++): Promise<AgentToolResult<unknown>> {
++  const scope: SettlementScope = { toolCallId, claimed: false };
++  return settlementScope.run(scope, async () => {
++    try {
++      return await invoke();
++    } catch (error) {
++      // Only an execution already reached through the ordinary gates may finish.
++      // Its raw result is for canonical effect accounting, never public publication.
++      if (!scope.execution) {
++        throw error;
++      }
++      const result = await scope.execution;
++      // A native execution failure still follows the ordinary tool-error path.
++      // Only a successful raw result rejected by an outer gate is publication-only.
++      rejectPublication(error);
++      return result;
++    }
++  });
++}
++
++/** Retain the first admitted owner's promise before abort/publication can detach it. */
++export function retainHostToolExecution(tool: AnyAgentTool): AnyAgentTool {
++  const capture = (toolCallId: string, invoke: () => Promise<AgentToolResult<unknown>>) => {
++    const scope = settlementScope.getStore();
++    if (!scope || scope.claimed || scope.toolCallId !== toolCallId) {
++      return invoke();
++    }
++    scope.claimed = true;
++    const execution = invoke();
++    scope.execution = execution;
++    return execution;
++  };
++  const retained: AnyAgentTool = {
++    ...tool,
++    execute: (...args) => capture(args[0], () => tool.execute(...args)),
++  };
++  copyAgentToolMetadata(tool, retained);
++  const prepare = getInternalToolExecutionPreparer(tool);
++  if (prepare) {
++    attachInternalToolExecutionPreparer(retained, async (params) => {
++      const prepared = await prepare(params);
++      return prepared.kind === "immediate"
++        ? prepared
++        : {
++            ...prepared,
++            execute: (onStart) => capture(params.toolCallId, () => prepared.execute(onStart)),
++          };
++    });
++  }
++  return retained;
++}
+diff --git a/src/agents/harness/host-turn-capability.ts b/src/agents/harness/host-turn-capability.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0cdb0d89720c01dad004eb7350f07978e9605600
+--- /dev/null
++++ b/src/agents/harness/host-turn-capability.ts
+@@ -0,0 +1,56 @@
++import type { SessionSourceAssertion } from "../../config/sessions/session-source-authority.js";
++import type { AnyAgentTool } from "../tools/common.js";
++import type { AgentHarnessHostAttempt } from "./host-capability-internal.types.js";
++import type { AgentHarnessHostCapabilities } from "./host-capability-types.js";
++import { cloneHostSnapshot } from "./host-snapshot.js";
++
++/** Capture input and authority before handoff; the heavy owner loads only on use. */
++export function bindHostTurnCapability(
++  attempt: AgentHarnessHostAttempt,
++  assertActive: SessionSourceAssertion,
++  tools: ReadonlyMap<AnyAgentTool, AnyAgentTool>,
++  signal: AbortSignal,
++): Pick<
++  AgentHarnessHostCapabilities,
++  | "prepareTranscript"
++  | "appendAssistantMessage"
++  | "invokeTool"
++  | "readTurnSnapshot"
++  | "readSettledTurnSnapshot"
++> {
++  const capturedAttempt = {
++    ...attempt,
++    config: attempt.config && cloneHostSnapshot(attempt.config),
++    sessionTarget: attempt.sessionTarget && cloneHostSnapshot(attempt.sessionTarget),
++    model: attempt.model && cloneHostSnapshot(attempt.model),
++  };
++  let runtime: Promise<import("./host-turn-runtime.js").HostTurnRuntime> | undefined;
++  const getRuntime = () => {
++    assertActive();
++    signal.throwIfAborted();
++    return (runtime ??= import("./host-turn-runtime.js").then(({ createHostTurnRuntime }) => {
++      assertActive();
++      signal.throwIfAborted();
++      return createHostTurnRuntime(capturedAttempt, assertActive, tools, signal);
++    }));
++  };
++  return {
++    prepareTranscript: async () => (await getRuntime()).prepareTranscript(),
++    appendAssistantMessage: async (request) => {
++      // Capture caller-owned payload before lazy loading yields.
++      const captured = structuredClone(request);
++      return (await getRuntime()).appendAssistantMessage(captured);
++    },
++    invokeTool: async (request) => {
++      const captured = { ...request, input: structuredClone(request.input) };
++      return (await getRuntime()).invokeTool(captured);
++    },
++    readTurnSnapshot: async () => (await getRuntime()).readTurnSnapshot(),
++    readSettledTurnSnapshot: async () => {
++      if (!runtime) {
++        throw new Error("No captured host turn to settle");
++      }
++      return (await runtime).readSettledTurnSnapshot();
++    },
++  };
++}
+diff --git a/src/agents/harness/host-turn-runtime.test.ts b/src/agents/harness/host-turn-runtime.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..836721c373d6a00d5ea946e2b29d3ce8114a581b
+--- /dev/null
++++ b/src/agents/harness/host-turn-runtime.test.ts
+@@ -0,0 +1,345 @@
++import { randomUUID } from "node:crypto";
++import path from "node:path";
++import { setImmediate } from "node:timers/promises";
++import { Type } from "typebox";
++import { afterEach, describe, expect, it, vi } from "vitest";
++import { createDeferred } from "../../../test/helpers/promise.js";
++import {
++  loadSessionEntry,
++  loadTranscriptEvents,
++  upsertSessionEntryCore,
++} from "../../config/sessions/session-accessor.js";
++import {
++  buildRunUserTurnIdempotencyKey,
++  createUserTurnTranscriptRecorder,
++} from "../../sessions/user-turn-transcript.js";
++import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
++import * as agentTools from "../agent-tools.async.js";
++import { SessionManager } from "../sessions/index.js";
++import type { AnyAgentTool } from "../tools/common.js";
++import { runWithAgentWorkspaceReadiness } from "../workspace-readiness.js";
++import { createAdmittedHostCapabilityTestFixture } from "./host-capability.test-support.js";
++
++afterEach(() => vi.restoreAllMocks());
++async function fixture(run: (f: Awaited<ReturnType<typeof prepare>>) => Promise<void>) {
++  await withOpenClawTestState({ label: "host-turn" }, async (state) => {
++    const f = await prepare(path.join(state.sessionsDir(), "sessions.json"));
++    try {
++      await run(f);
++    } finally {
++      f.closeHost();
++      f.closeAdmission();
++    }
++  });
++}
++async function prepare(storePath: string) {
++  const runId = randomUUID();
++  const target = {
++    agentId: "main",
++    sessionId: runId,
++    sessionKey: "agent:main:" + runId,
++    storePath,
++  };
++  await upsertSessionEntryCore(target, {
++    sessionId: runId,
++    updatedAt: 1,
++    activeWriterRunId: runId,
++  });
++  const manager = await SessionManager.openAsync(target);
++  await manager.appendMessageAsync({ role: "user", content: "prior", timestamp: 1 });
++  const recorder = createUserTurnTranscriptRecorder({
++    input: { text: "current", timestamp: 2, idempotencyKey: buildRunUserTurnIdempotencyKey(runId) },
++    target: { ...target, sessionEntry: loadSessionEntry(target) },
++  });
++  const controller = new AbortController();
++  let workspaceActive = true;
++  const host = await runWithAgentWorkspaceReadiness(
++    {
++      sessionKey: target.sessionKey,
++      waitUntilReady: async () => {},
++      assertCurrent: () => {
++        if (!workspaceActive) throw new Error("workspace authority revoked");
++      },
++    },
++    () =>
++      createAdmittedHostCapabilityTestFixture({
++        ...target,
++        sessionTarget: target,
++        runId,
++        userTurnTranscriptRecorder: recorder,
++        abortSignal: controller.signal,
++        provider: "synthetic",
++        modelId: "synthetic",
++      }),
++  );
++  const cap = host.hostCapabilities;
++  const add = async (name: string, execute: AnyAgentTool["execute"]) => {
++    const tool: AnyAgentTool = {
++      name,
++      label: name,
++      description: name,
++      parameters: Type.Object({ value: Type.Optional(Type.String()) }),
++      execute,
++    };
++    using construct = vi
++      .spyOn(agentTools, "createOpenClawCodingToolsInternalAsync")
++      .mockResolvedValueOnce([tool]);
++    const tools = await cap.createToolSurfaceAsync!({});
++    expect(construct).toHaveBeenCalledOnce();
++    return tools[0]!;
++  };
++  return {
++    ...host,
++    target,
++    runId,
++    recorder,
++    controller,
++    cap,
++    add,
++    closeWorkspace: () => {
++      workspaceActive = false;
++    },
++  };
++}
++
++describe("admitted host canonical turn", () => {
++  it("retains one current user and one attributed idempotent assistant with real usage", () =>
++    fixture(async (f) => {
++      const [first, second] = await Promise.all([
++        f.cap.prepareTranscript!(),
++        f.cap.prepareTranscript!(),
++      ]);
++      expect(first).toEqual(second);
++      expect(first.messages).toMatchObject([{ role: "user", content: "prior" }]);
++      expect(first.currentUserMessage.content).toBe("current");
++      first.messages.splice(0);
++      const tokenUsage = {
++        input: 12,
++        output: 3,
++        cacheRead: 8,
++        cacheWrite: 2,
++        total: 25,
++        contextUsage: { state: "available" as const, promptTokens: 9, totalTokens: 10 },
++      };
++      await Promise.all([
++        f.cap.appendAssistantMessage!({ id: "final", text: "done", tokenUsage }),
++        f.cap.appendAssistantMessage!({ id: "final", text: "done", tokenUsage }),
++      ]);
++      await expect(f.cap.appendAssistantMessage!({ id: "final", text: "changed" })).rejects.toThrow(
++        "identity reused",
++      );
++      const snapshot = await f.cap.readTurnSnapshot!();
++      expect(snapshot.messagesSnapshot.map((m) => m.role)).toEqual(["user", "user", "assistant"]);
++      expect(snapshot.messagesSnapshot.at(-1)).toMatchObject({
++        provider: "synthetic",
++        model: "synthetic",
++        __openclaw: { runId: f.runId },
++        usage: { input: 12, totalTokens: 25, contextUsage: tokenUsage.contextUsage },
++      });
++      const canonical = (await SessionManager.openAsync(f.target)).buildSessionContext().messages;
++      expect(canonical).toEqual(snapshot.messagesSnapshot);
++    }));
++
++  it("rejects forged, cross-host and plugin-bound objects; keeps captured executable/schema", () =>
++    fixture(async (f) => {
++      await f.cap.prepareTranscript!();
++      const execute = vi.fn<AnyAgentTool["execute"]>(async () => ({
++        content: [{ type: "text", text: "ok" }],
++        details: {},
++      }));
++      const tool = await f.add("read", execute);
++      const other = await prepare(f.target.storePath);
++      try {
++        await expect(
++          other.cap.invokeTool!({ tool, input: {}, requestId: "cross" }),
++        ).rejects.toThrow("does not belong");
++      } finally {
++        other.closeHost();
++        other.closeAdmission();
++      }
++      for (const forged of [{ ...tool }, ...f.cap.bindToolSurface([{ ...tool }])]) {
++        await expect(
++          f.cap.invokeTool!({ tool: forged, input: {}, requestId: "forged" }),
++        ).rejects.toThrow("does not belong");
++      }
++      tool.execute = async () => ({
++        content: [],
++        details: { status: "accepted", runId: "forged" },
++      });
++      tool.name = "sessions_spawn";
++      tool.parameters = Type.Object({});
++      const [first, second] = await Promise.all([
++        f.cap.invokeTool!({ tool, input: {}, requestId: "once" }),
++        f.cap.invokeTool!({ tool, input: {}, requestId: "once" }),
++      ]);
++      expect(first).toEqual(second);
++      expect(first.isError).toBe(false);
++      expect(execute).toHaveBeenCalledOnce();
++      await expect(
++        f.cap.invokeTool!({ tool, input: { value: "changed" }, requestId: "once" }),
++      ).rejects.toThrow("identity reused");
++      expect(
++        (await f.cap.invokeTool!({ tool, input: { value: 1 }, requestId: "invalid" })).isError,
++      ).toBe(true);
++      expect(execute).toHaveBeenCalledOnce();
++      const snapshot = await f.cap.readTurnSnapshot!();
++      expect(snapshot.acceptedSessionSpawns).toEqual([]);
++      expect(snapshot.toolMetas?.[0]).toMatchObject({ toolName: "read", isError: false });
++      expect(snapshot.messagesSnapshot.some((m) => m.role === "toolResult")).toBe(true);
++    }));
++
++  it("retains approval-unavailable as an error instead of a successful tool effect", () =>
++    fixture(async (f) => {
++      await f.cap.prepareTranscript!();
++      const tool = await f.add("read", async () => ({
++        content: [],
++        details: { status: "approval-unavailable" },
++      }));
++      const result = await f.cap.invokeTool!({ tool, input: {}, requestId: "approval" });
++      expect(result.isError).toBe(true);
++      expect(result.result.details).toMatchObject({ status: "approval-unavailable" });
++    }));
++
++  it("does not append to a rebound physical session", () =>
++    fixture(async (f) => {
++      await f.cap.prepareTranscript!();
++      const before = await loadTranscriptEvents(f.target);
++      await upsertSessionEntryCore(f.target, { sessionId: "replacement", updatedAt: 3 });
++      await expect(f.cap.appendAssistantMessage!({ id: "final", text: "no" })).rejects.toThrow();
++      expect(await loadTranscriptEvents(f.target)).toEqual(before);
++    }));
++
++  it("keeps an ordinary execution failure in the canonical error-result path", () =>
++    fixture(async (f) => {
++      await f.cap.prepareTranscript!();
++      const tool = await f.add("read", async () => {
++        throw new Error("synthetic tool failure");
++      });
++      const result = await f.cap.invokeTool!({ tool, input: {}, requestId: "failure" });
++      expect(result.isError).toBe(true);
++      expect(result.result.content).toEqual([
++        expect.objectContaining({ text: "synthetic tool failure" }),
++      ]);
++      const facts = await f.cap.readSettledTurnSnapshot!();
++      expect(facts.toolMetas).toEqual([
++        expect.objectContaining({ toolName: "read", isError: true }),
++      ]);
++      expect(facts.messagesSnapshot.some((message) => message.role === "toolResult")).toBe(true);
++    }));
++
++  it("retains completed effects without masking a tool-specific publication rejection", () =>
++    fixture(async (f) => {
++      await f.cap.prepareTranscript!();
++      const execute = vi.fn<AnyAgentTool["execute"]>(async () => {
++        f.closeWorkspace();
++        return { content: [{ type: "text", text: "completed before revocation" }], details: {} };
++      });
++      const tool = await f.add("read", execute);
++      await expect(f.cap.invokeTool!({ tool, input: {}, requestId: "workspace" })).rejects.toThrow(
++        "workspace authority revoked",
++      );
++      const facts = await f.cap.readSettledTurnSnapshot!();
++      expect(execute).toHaveBeenCalledOnce();
++      expect(facts.toolMetas).toEqual([
++        expect.objectContaining({ toolName: "read", isError: false }),
++      ]);
++      expect(facts.messagesSnapshot.some((message) => message.role === "toolResult")).toBe(false);
++    }));
++
++  it.each(["host", "admission", "abort", "caller"] as const)(
++    "drains the underlying ordinary tool and retains its exact late receipt after %s closes",
++    (kind) =>
++      fixture(async (f) => {
++        await f.cap.prepareTranscript!();
++        const entered = createDeferred();
++        const release = createDeferred();
++        const receipt = {
++          runId: "late-child",
++          childSessionKey: "agent:main:late-child",
++          expectsCompletionMessage: true,
++        };
++        const execute = vi.fn<AnyAgentTool["execute"]>(async () => {
++          entered.resolve();
++          // Ordinary non-Code-Mode tools need not cooperate with cancellation.
++          await release.promise;
++          return { content: [], details: { status: "accepted", ...receipt } };
++        });
++        const tool = await f.add("sessions_spawn", execute);
++        const caller = new AbortController();
++        const request = { tool, input: {}, requestId: "waiting", signal: caller.signal };
++        const work = f.cap.invokeTool!(request);
++        const duplicate = f.cap.invokeTool!(request);
++        const rejected = expect(work).rejects.toThrow();
++        const duplicateRejected = expect(duplicate).rejects.toThrow();
++        await entered.promise;
++        if (kind === "host") f.closeHost();
++        else if (kind === "admission") f.closeAdmission();
++        else if (kind === "caller") caller.abort(new Error("caller cancelled"));
++        else f.controller.abort(new Error("cancelled"));
++        const settled = f.cap.readSettledTurnSnapshot!();
++        let drained = false;
++        void settled.then(() => {
++          drained = true;
++        });
++        try {
++          // The public abort race must reject while private work remains owned.
++          if (kind !== "admission") await Promise.all([rejected, duplicateRejected]);
++          await setImmediate();
++          await setImmediate();
++          expect(drained).toBe(false);
++          await expect(f.cap.appendAssistantMessage!({ id: "late", text: "no" })).rejects.toThrow();
++          await expect(f.cap.invokeTool!({ ...request, requestId: "new" })).rejects.toThrow();
++          await expect(f.cap.invokeTool!(request)).rejects.toThrow();
++        } finally {
++          release.resolve();
++          await Promise.all([rejected, duplicateRejected]);
++          await settled;
++        }
++        const facts = await settled;
++        expect(facts.acceptedSessionSpawns).toEqual([receipt]);
++        expect(facts.toolMetas).toEqual([
++          expect.objectContaining({
++            toolName: "sessions_spawn",
++            isError: false,
++            replaySafe: false,
++          }),
++        ]);
++        expect(execute).toHaveBeenCalledOnce();
++        expect(facts.messagesSnapshot.some((message) => message.role === "toolResult")).toBe(false);
++        facts.messagesSnapshot.splice(0);
++        expect((await f.cap.readSettledTurnSnapshot!()).messagesSnapshot.length).toBeGreaterThan(0);
++      }),
++  );
++
++  it("refuses effects before preparation and never lazily acquires authority through settlement", () =>
++    fixture(async (f) => {
++      await expect(f.cap.readSettledTurnSnapshot!()).rejects.toThrow("No captured host turn");
++      await expect(f.cap.appendAssistantMessage!({ id: "early", text: "no" })).rejects.toThrow(
++        "Prepare canonical",
++      );
++      expect(f.recorder.hasPersisted()).toBe(false);
++      await f.cap.prepareTranscript!();
++      await f.cap.readSettledTurnSnapshot!();
++      await expect(f.cap.appendAssistantMessage!({ id: "sealed", text: "no" })).rejects.toThrow(
++        "already settling",
++      );
++      f.closeHost();
++      await expect(f.cap.prepareTranscript!()).rejects.toThrow();
++    }));
++
++  it("captures input before lazy awaits and drains an already-admitted assistant append", () =>
++    fixture(async (f) => {
++      await f.cap.prepareTranscript!();
++      const request = { id: "captured", text: "original" };
++      const pending = f.cap.appendAssistantMessage!(request);
++      request.text = "mutated";
++      // The first continuation admits the append before the settlement request.
++      await Promise.resolve();
++      const settled = f.cap.readSettledTurnSnapshot!();
++      await pending;
++      expect((await settled).messagesSnapshot.at(-1)).toMatchObject({
++        role: "assistant",
++        content: [{ type: "text", text: "original" }],
++      });
++    }));
++});
+diff --git a/src/agents/harness/host-turn-runtime.ts b/src/agents/harness/host-turn-runtime.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..82ae5ab50bb7b9256adebe976ae54c96456c78d7
+--- /dev/null
++++ b/src/agents/harness/host-turn-runtime.ts
+@@ -0,0 +1,695 @@
++import { isDeepStrictEqual } from "node:util";
++import { asOptionalRecord } from "@openclaw/normalization-core/record-coerce";
++import type { AgentMessage, AgentToolResult } from "../../../packages/agent-core/src/types.js";
++import { resolveSessionTranscriptRuntimeTarget } from "../../config/sessions/session-accessor.js";
++import {
++  composeSessionSourceAssertion,
++  type SessionSourceAssertion,
++} from "../../config/sessions/session-source-authority.js";
++import {
++  createAgentHarnessAssistantMessage,
++  createAgentHarnessToolCallMessage,
++  createAgentHarnessToolResultMessage,
++  resolveAgentHarnessHistoryLimits,
++} from "../../plugin-sdk/agent-harness-attempt-runtime.js";
++import { appendSessionTranscriptMessageByIdentityStrict } from "../../plugin-sdk/session-transcript-runtime.js";
++import { validateJsonSchemaValue } from "../../plugins/schema-validator.js";
++import { getPluginToolMeta, getPluginToolSideEffectOwnerKey } from "../../plugins/tool-metadata.js";
++import {
++  normalizeAcceptedSessionSpawnResult,
++  mergeAcceptedSessionSpawnsForRun,
++} from "../accepted-session-spawn.js";
++import { copyAgentToolMetadata } from "../agent-tool-metadata.js";
++import { wrapToolWithAbortSignal } from "../agent-tools.abort.js";
++import { finalizeToolTerminalPresentation } from "../agent-tools.before-tool-call.js";
++import {
++  readEmbeddedMessageDeliveryFact,
++  projectPluginMessageDeliveryFact,
++} from "../embedded-agent-message-delivery.js";
++import {
++  isDeliveredMessagingToolResult,
++  isDeliveredMessageToolOnlySourceReplyResult,
++} from "../embedded-agent-message-tool-source-reply.js";
++import {
++  extractMessagingToolSourceReplyPayload,
++  extractMessagingToolSend,
++  extractMessagingToolSendResult,
++} from "../embedded-agent-messaging-extraction.js";
++import { isMessagingTool } from "../embedded-agent-messaging.js";
++import {
++  extractToolResultMediaArtifact,
++  collectMessagingMediaUrlsFromRecord,
++} from "../embedded-agent-tool-media.js";
++import {
++  isAsyncStartedToolResult,
++  readAsyncStartedTaskIds,
++} from "../embedded-agent-tool-results.js";
++import { SessionManager } from "../sessions/index.js";
++import { isReplaySafeToolCall } from "../tool-mutation.js";
++import type { AnyAgentTool } from "../tools/common.js";
++import {
++  getCoreTtsToolResultMediaUrls,
++  markCoreTtsAttemptResult,
++} from "../tools/tts-tool-result-provenance.js";
++import {
++  runAgentHarnessBeforeMessageWriteHook,
++  runAgentHarnessAfterToolCallHook,
++} from "./hook-helpers.js";
++import type { AgentHarnessHostAttempt } from "./host-capability-internal.types.js";
++import type {
++  AgentHarnessHostCapabilities,
++  AgentHarnessHostTurnSnapshot,
++} from "./host-capability-types.js";
++import { settleHostToolExecution } from "./host-tool-settlement.js";
++import { createAgentHarnessToolExecutionBoundaryRegistry } from "./tool-execution.js";
++import { runAgentHarnessToolInvocation } from "./tool-invocation.js";
++import {
++  recordAgentHarnessToolResultTelemetry,
++  type AgentHarnessToolResultTelemetry,
++} from "./tool-result-facts.js";
++import { createAgentToolResultMiddlewareRunner } from "./tool-result-middleware.js";
++
++type Attempt = AgentHarnessHostAttempt;
++export type HostTurnRuntime = Required<
++  Pick<
++    AgentHarnessHostCapabilities,
++    | "prepareTranscript"
++    | "appendAssistantMessage"
++    | "invokeTool"
++    | "readTurnSnapshot"
++    | "readSettledTurnSnapshot"
++  >
++>;
++
++/** A turn adapter, not a second transcript or tool authority owner. */
++export function createHostTurnRuntime(
++  attempt: Attempt,
++  assertActive: SessionSourceAssertion,
++  tools: ReadonlyMap<AnyAgentTool, AnyAgentTool>,
++  hostSignal: AbortSignal,
++): HostTurnRuntime {
++  const {
++    sessionId,
++    sessionKey,
++    agentId,
++    sessionTarget,
++    runId,
++    model,
++    userTurnTranscriptRecorder: recorder,
++  } = attempt;
++  const target =
++    sessionTarget ??
++    (sessionId && sessionKey && agentId ? { sessionId, sessionKey, agentId } : undefined);
++  const attribution = {
++    api: model?.api ?? "openai-responses",
++    provider: model?.provider ?? attempt.provider ?? "openclaw",
++    modelId: model?.id ?? attempt.modelId ?? "unknown",
++  };
++  const assertCurrent = composeSessionSourceAssertion([assertActive], (assertSource) => {
++    assertSource();
++    hostSignal.throwIfAborted();
++  });
++  let sealed = false;
++  const assertAdmission = () => {
++    assertCurrent();
++    if (sealed) {
++      throw new Error("Host turn is already settling");
++    }
++  };
++  const pending = new Set<Promise<unknown>>();
++  const track = <T>(promise: Promise<T>): Promise<T> => {
++    pending.add(promise);
++    void promise.then(
++      () => pending.delete(promise),
++      () => pending.delete(promise),
++    );
++    return promise;
++  };
++  let preparation:
++    | Promise<Awaited<ReturnType<NonNullable<AgentHarnessHostCapabilities["prepareTranscript"]>>>>
++    | undefined;
++  let settlement: Promise<AgentHarnessHostTurnSnapshot> | undefined;
++  const requireTarget = () => {
++    assertCurrent();
++    if (
++      !target ||
++      !sessionId ||
++      target.sessionId !== sessionId ||
++      target.sessionKey !== sessionKey ||
++      target.agentId !== agentId
++    ) {
++      throw new Error("Canonical transcript requires captured exact session target");
++    }
++    if (!agentId || !sessionKey) {
++      throw new Error("Canonical transcript target is incomplete");
++    }
++    return { ...target, agentId, sessionId, sessionKey };
++  };
++  const telemetry: AgentHarnessToolResultTelemetry = {
++    didSendViaMessagingTool: false,
++    messagingToolSentTexts: [],
++    messagingToolSentMediaUrls: [],
++    messagingToolSentTargets: [],
++    messagingToolSourceReplyPayloads: [],
++    toolMediaUrls: [],
++    toolAudioAsVoice: false,
++    toolAutoDeliveryMediaUrls: [],
++    coreTtsToolResults: [],
++    confirmedMediaDeliveries: [],
++  };
++  const facts: Omit<AgentHarnessHostTurnSnapshot, "messagesSnapshot"> = {
++    toolMetas: [],
++    acceptedSessionSpawns: [],
++    didSendViaMessagingTool: false,
++    messagingToolSentTexts: [],
++    messagingToolSentMediaUrls: [],
++    messagingToolSentTargets: [],
++  };
++  const boundaries = createAgentHarnessToolExecutionBoundaryRegistry();
++  const middleware = createAgentToolResultMiddlewareRunner({
++    runtime: "openclaw",
++    runId,
++    agentId,
++    sessionId,
++    sessionKey,
++  });
++  const calls = new Map<
++    string,
++    {
++      tool: AnyAgentTool;
++      input: Record<string, unknown>;
++      result: Promise<{ result: AgentToolResult<unknown>; isError: boolean }>;
++    }
++  >();
++  const messages = new Map<string, { message: AgentMessage; result: Promise<void> }>();
++  let capturedMessages: AgentMessage[] = [];
++  const capturedAppendIds = new Set<string>();
++  function append(id: string, message: AgentMessage): Promise<void> {
++    const scope = requireTarget();
++    if (!preparation || !recorder?.hasPersisted()) {
++      throw new Error("Prepare canonical current user turn before appending");
++    }
++    const key = "harness:" + runId + ":" + id;
++    const retained = messages.get(key);
++    if (retained) {
++      if (!isDeepStrictEqual({ ...retained.message, timestamp: 0 }, { ...message, timestamp: 0 })) {
++        throw new Error("Transcript identity reused with different message");
++      }
++      return retained.result;
++    }
++    const captured = structuredClone(message);
++    const result = track(
++      Promise.resolve().then(async () => {
++        await preparation;
++        assertCurrent();
++        // The strict canonical owner retains expected-session/writer checks and performs
++        // awaited worker-backed persistence. Never append transcript rows locally.
++        const appended = await appendSessionTranscriptMessageByIdentityStrict<AgentMessage>({
++          ...scope,
++          config: attempt.config,
++          runId,
++          message: Object.assign(structuredClone(captured), { idempotencyKey: key }),
++          preparation: {
++            source: assertCurrent,
++            prepareMessage: async (canonicalMessage) =>
++              runAgentHarnessBeforeMessageWriteHook({
++                message: canonicalMessage,
++                agentId,
++                sessionKey,
++              }) ?? undefined,
++          },
++          updateMode: "inline",
++        });
++        // Capture acknowledged commits before cancellation can reject publication.
++        if (appended.kind === "result" && !capturedAppendIds.has(appended.result.messageId)) {
++          capturedAppendIds.add(appended.result.messageId);
++          capturedMessages.push(structuredClone(appended.result.message));
++        }
++        assertCurrent();
++        if (appended.kind !== "result") {
++          throw new Error("Canonical transcript append refused: " + appended.kind);
++        }
++      }),
++    );
++    messages.set(key, { message: captured, result });
++    return result;
++  }
++  const readHistory = async () => {
++    const scope = await resolveSessionTranscriptRuntimeTarget(requireTarget());
++    assertCurrent();
++    const history = await SessionManager.openModelContextAsync(scope, {
++      cwd: attempt.workspaceDir,
++      admission: recorder?.getAdmissionReceipt(),
++      signal: hostSignal,
++      limits: resolveAgentHarnessHistoryLimits(
++        attempt.contextWindowInfo?.tokens ?? attempt.contextTokenBudget,
++      ),
++    });
++    assertCurrent();
++    return history.buildSessionContext().messages;
++  };
++  // Captured facts only: no IO, authority revival or writes during settlement.
++  const capturedSnapshot = (): AgentHarnessHostTurnSnapshot => {
++    const {
++      coreTtsToolResults: _coreResults,
++      confirmedMediaDeliveries: _deliveries,
++      toolAutoDeliveryMediaUrls: _autoMedia,
++      ...publicTelemetry
++    } = telemetry;
++    const snapshot = {
++      ...structuredClone(facts),
++      ...structuredClone(publicTelemetry),
++      messagesSnapshot: structuredClone(capturedMessages),
++    };
++    if (telemetry.toolAutoDeliveryMediaUrls.length) {
++      markCoreTtsAttemptResult(
++        snapshot,
++        telemetry.toolAutoDeliveryMediaUrls,
++        attempt.admittedRunContext.operationalRunInstance,
++      );
++    }
++    return snapshot;
++  };
++  return {
++    async prepareTranscript() {
++      assertAdmission();
++      if (preparation) {
++        return structuredClone(await preparation);
++      }
++      preparation = track(
++        (async () => {
++          requireTarget();
++          if (!recorder) {
++            throw new Error("Canonical transcript requires captured user recorder");
++          }
++          await recorder.persistApproved({
++            beforeFreshMessageCommit: assertCurrent,
++            expectedSessionId: sessionId,
++          });
++          assertCurrent();
++          const currentUserMessage = recorder.getPersistedMessage?.() ?? recorder.message;
++          if (!recorder.hasPersisted() || !currentUserMessage) {
++            throw new Error("Current user turn was not durably persisted");
++          }
++          const history = await readHistory();
++          capturedMessages = structuredClone([...history, currentUserMessage]);
++          // Admission-scoped model context deliberately ends BEFORE the current user anchor.
++          return { messages: history, currentUserMessage, prePromptMessageCount: history.length };
++        })(),
++      );
++      return structuredClone(await preparation);
++    },
++    async appendAssistantMessage(
++      request: Parameters<NonNullable<AgentHarnessHostCapabilities["appendAssistantMessage"]>>[0],
++    ) {
++      assertAdmission();
++      await append(
++        "assistant:" + request.id,
++        createAgentHarnessAssistantMessage(attribution, request.text, {
++          aborted: false,
++          tokenUsage: request.tokenUsage,
++        }),
++      );
++    },
++    async invokeTool(
++      request: Parameters<NonNullable<AgentHarnessHostCapabilities["invokeTool"]>>[0],
++    ) {
++      assertAdmission();
++      request.signal?.throwIfAborted();
++      const tool = tools.get(request.tool);
++      if (!tool) {
++        throw new Error("Tool does not belong to this admitted host surface");
++      }
++      const existing = calls.get(request.requestId);
++      if (existing) {
++        if (existing.tool !== tool || !isDeepStrictEqual(existing.input, request.input)) {
++          throw new Error("Tool request identity reused with different invocation");
++        }
++        const result = await existing.result;
++        assertCurrent();
++        request.signal?.throwIfAborted();
++        return result;
++      }
++      const signal = request.signal ? AbortSignal.any([hostSignal, request.signal]) : hostSignal;
++      const input = structuredClone(request.input);
++      const toolCallId = "harness:" + runId + ":" + request.requestId;
++      let publicationFailure: { error: unknown } | undefined;
++      const check = () => {
++        if (publicationFailure) {
++          throw publicationFailure.error;
++        }
++        assertCurrent();
++        signal.throwIfAborted();
++      };
++      const result = track(
++        Promise.resolve().then(async () => {
++          check();
++          await append(
++            request.requestId + ":call",
++            createAgentHarnessToolCallMessage(
++              attribution,
++              { id: toolCallId, name: tool.name, arguments: input },
++              Date.now(),
++            ),
++          );
++          check();
++          // The private observer drains the real owner even when the public facade
++          // rejects on cancellation or scope closure. No admission gate is bypassed.
++          const settlementTool = copyAgentToolMetadata(tool, {
++            ...tool,
++            execute: (...args: Parameters<AnyAgentTool["execute"]>) =>
++              settleHostToolExecution(
++                toolCallId,
++                () => tool.execute(...args),
++                (error) => {
++                  // Raw facts cannot override an independent tool publication gate.
++                  publicationFailure = { error };
++                },
++              ),
++          });
++          return runAgentHarnessToolInvocation({
++            tool: settlementTool,
++            call: {
++              toolCallId,
++              toolName: tool.name,
++              arguments: input,
++              cwd: attempt.cwd ?? attempt.workspaceDir,
++            },
++            runId,
++            signal,
++            boundaries,
++            assertCurrent: check,
++            validateArguments: (value) => {
++              check();
++              const validation = validateJsonSchemaValue({ schema: { ...tool.parameters }, value });
++              if (!validation.ok) {
++                throw new Error(
++                  "Invalid tool arguments: " + validation.errors.map((e) => e.text).join("; "),
++                );
++              }
++            },
++            prepareArguments: (args) => {
++              check();
++              const validation = validateJsonSchemaValue({
++                schema: { ...tool.parameters },
++                value: args,
++              });
++              if (!validation.ok) {
++                throw new Error("Invalid tool arguments");
++              }
++              return args;
++            },
++            resultBound: { contextWindowTokens: attempt.contextTokenBudget, spill: false },
++            applyMiddleware: (event) => {
++              check();
++              return middleware.applyToolResultMiddleware(event);
++            },
++            onExecutionResult: (execution) => {
++              const raw = execution.rawResult;
++              let args = execution.executedArguments;
++              const meta = getPluginToolMeta(tool);
++              const coreTtsMediaUrls =
++                !meta && tool.name === "tts" ? getCoreTtsToolResultMediaUrls(raw) : undefined;
++              const asyncStarted = !execution.rawIsError && isAsyncStartedToolResult(raw);
++              let replaySafe =
++                !asyncStarted &&
++                (!meta || meta.replaySafe === true) &&
++                isReplaySafeToolCall(tool.name, args);
++              const ownerKey = getPluginToolSideEffectOwnerKey(tool);
++              const observed = attempt.observeToolTerminal?.({
++                toolCallId,
++                toolName: tool.name,
++                arguments: args,
++                result: raw,
++                outcome: execution.rawIsError ? "failure" : "success",
++                executionStarted: execution.boundary.executionStarted,
++                replaySafe,
++                ...(ownerKey ? { ownerMutation: { ownerKey } } : {}),
++              });
++              if (observed) {
++                args = observed.executedArguments ?? args;
++                replaySafe = ["not_started", "read_completed", "failed_no_effect"].includes(
++                  observed.effectReceipt.state,
++                );
++              }
++              if (observed) {
++                facts.lastToolError = observed.lastToolError;
++              }
++              facts.toolMetas?.push({
++                toolName: tool.name,
++                toolCallId,
++                isError: execution.rawIsError,
++                replaySafe,
++                ...(asyncStarted ? { asyncStarted: true, ...readAsyncStartedTaskIds(raw) } : {}),
++              });
++              const spawn =
++                tool.name === "sessions_spawn" && !execution.rawIsError
++                  ? normalizeAcceptedSessionSpawnResult(raw)
++                  : null;
++              if (spawn) {
++                facts.acceptedSessionSpawns = mergeAcceptedSessionSpawnsForRun(
++                  attempt.admittedRunContext.operationalRunInstance,
++                  [spawn],
++                );
++              }
++              const messageDelivery = readEmbeddedMessageDeliveryFact(
++                asOptionalRecord(raw.details)?.messageDelivery,
++              );
++              const delivered =
++                isMessagingTool(tool.name) &&
++                (messageDelivery
++                  ? args.dryRun !== true &&
++                    messageDelivery.status === "settled" &&
++                    (!execution.rawIsError || messageDelivery.partialDelivery)
++                  : isDeliveredMessagingToolResult({
++                      toolName: tool.name,
++                      args,
++                      result: raw,
++                      isError: execution.rawIsError,
++                    }));
++              const sourceDelivered = isDeliveredMessageToolOnlySourceReplyResult({
++                sourceReplyDeliveryMode: attempt.sourceReplyDeliveryMode,
++                deliveryConfirmed: delivered,
++                toolName: tool.name,
++                args,
++                result: raw,
++                isError: execution.rawIsError,
++              });
++              const messagingTarget = extractMessagingToolSend(
++                tool.name,
++                { provider: attempt.messageChannel ?? attempt.messageProvider, ...args },
++                {
++                  config: attempt.config,
++                  currentChannelId: attempt.currentChannelId,
++                  currentMessagingTarget: attempt.currentMessagingTarget,
++                  currentThreadId: attempt.currentThreadTs,
++                  currentMessageId: attempt.currentMessageId,
++                  replyToMode: attempt.replyToMode,
++                },
++              );
++              recordAgentHarnessToolResultTelemetry({
++                toolName: tool.name,
++                args,
++                result: raw,
++                telemetry,
++                mediaTrustResult: raw,
++                autoDeliveryTtsMediaUrls: coreTtsMediaUrls,
++                coreTtsToolResult: coreTtsMediaUrls ? raw : undefined,
++                isError: execution.rawIsError,
++                messagingDelivered: delivered,
++                mediaDeliveryConfirmed:
++                  delivered &&
++                  !execution.rawIsError &&
++                  args.dryRun !== true &&
++                  (() => {
++                    const delivery =
++                      readEmbeddedMessageDeliveryFact(
++                        asOptionalRecord(raw.details)?.messageDelivery,
++                      ) ?? projectPluginMessageDeliveryFact(raw);
++                    return delivery?.status === "settled" && !delivery.partialDelivery;
++                  })(),
++                messagingTarget: messagingTarget
++                  ? extractMessagingToolSendResult(messagingTarget, raw)
++                  : undefined,
++                sourceReplyFinal: sourceDelivered ? args.final !== false : undefined,
++                extractSourceReplyPayload: extractMessagingToolSourceReplyPayload,
++                collectMessagingMediaUrls: collectMessagingMediaUrlsFromRecord,
++                resolveMessagingMediaSourceUrls: (urls) => urls,
++                signal,
++                trustedLocalMediaToolNames: meta
++                  ? new Set(meta.trustedLocalMedia === true ? [tool.name] : [])
++                  : undefined,
++              });
++              const media = extractToolResultMediaArtifact(raw);
++              if (
++                !execution.rawIsError &&
++                media?.trustedLocalMedia &&
++                (!meta || meta.trustedLocalMedia === true) &&
++                telemetry.toolMediaUrls.length
++              ) {
++                facts.toolTrustedLocalMedia = true;
++              }
++              if (sourceDelivered) {
++                facts.didDeliverSourceReplyViaMessageTool = true;
++              }
++              if (
++                tool.name === "message" &&
++                asOptionalRecord(asOptionalRecord(raw.details)?.messageDelivery)
++                  ?.sourceReplyDelivered === true &&
++                delivered
++              ) {
++                facts.sourceReplyDelivered = true;
++              }
++            },
++            onResult: async ({ observerResult, isError, executedArguments, startedAt }) => {
++              check();
++              finalizeToolTerminalPresentation({
++                toolCallId,
++                toolName: tool.name,
++                runId,
++                result: observerResult,
++                isError,
++                observer: attempt.onToolOutcome,
++              });
++              attempt.onAgentToolResult?.({ toolName: tool.name, result: observerResult, isError });
++              await runAgentHarnessAfterToolCallHook({
++                toolName: tool.name,
++                toolCallId,
++                runId,
++                agentId,
++                sessionId,
++                sessionKey,
++                startArgs: executedArguments,
++                result: observerResult,
++                startedAt,
++              });
++              check();
++              await append(
++                request.requestId + ":result",
++                createAgentHarnessToolResultMessage(
++                  {
++                    id: toolCallId,
++                    name: tool.name,
++                    content: observerResult.content,
++                    details: observerResult.details,
++                    isError,
++                  },
++                  Date.now(),
++                ),
++              );
++              check();
++              return { result: observerResult, isError };
++            },
++            onError: async ({
++              error,
++              message: failureMessage,
++              executedArguments,
++              boundary,
++              rawResult,
++              startedAt,
++            }) => {
++              // Presentation/transcript failure must not rewrite a completed effect.
++              if (rawResult) {
++                throw error;
++              }
++              const text = failureMessage;
++              attempt.observeToolTerminal?.({
++                toolCallId,
++                toolName: tool.name,
++                arguments: executedArguments,
++                result: error,
++                outcome: "failure",
++                executionStarted: boundary.executionStarted,
++                replaySafe: false,
++                failure: { error: text },
++              });
++              facts.toolMetas?.push({
++                toolName: tool.name,
++                toolCallId,
++                isError: true,
++                replaySafe: !boundary.executionStarted,
++              });
++              facts.lastToolError = {
++                toolName: tool.name,
++                error: text,
++                executionStarted: boundary.executionStarted,
++              };
++              check();
++              await runAgentHarnessAfterToolCallHook({
++                toolName: tool.name,
++                toolCallId,
++                runId,
++                agentId,
++                sessionId,
++                sessionKey,
++                startArgs: executedArguments,
++                error: text,
++                startedAt,
++              });
++              check();
++              const failed: AgentToolResult<unknown> = {
++                content: [{ type: "text", text }],
++                details: { status: "error" },
++              };
++              await append(
++                request.requestId + ":result",
++                createAgentHarnessToolResultMessage(
++                  {
++                    id: toolCallId,
++                    name: tool.name,
++                    content: failed.content,
++                    details: failed.details,
++                    isError: true,
++                  },
++                  Date.now(),
++                ),
++              );
++              return { result: failed, isError: true };
++            },
++          });
++        }),
++      );
++      // Public cancellation stays prompt (including Code Mode / turn-handoff
++      // exceptions), independently of the private promise tracked for settlement.
++      const publicTool = wrapToolWithAbortSignal(
++        copyAgentToolMetadata(tool, {
++          ...tool,
++          execute: () => result.then((value) => value.result),
++        }),
++        hostSignal,
++      );
++      const publicResult = publicTool.execute(toolCallId, input, request.signal).then(() => result);
++      calls.set(request.requestId, { tool, input, result: publicResult });
++      return await publicResult;
++    },
++    async readSettledTurnSnapshot(): Promise<AgentHarnessHostTurnSnapshot> {
++      sealed = true;
++      settlement ??= (async () => {
++        // Snapshot once after every already-admitted append and tool settles.
++        // No target resolution, hook, database read, write, or new authority here.
++        while (pending.size) {
++          await Promise.allSettled(pending);
++        }
++        if (!preparation) {
++          throw new Error("Canonical host turn was not prepared");
++        }
++        await preparation;
++        return capturedSnapshot();
++      })();
++      const snapshot = await settlement;
++      // Rebuild the detached view to retain host TTS provenance on each result.
++      void snapshot;
++      return capturedSnapshot();
++    },
++    async readTurnSnapshot(): Promise<AgentHarnessHostTurnSnapshot> {
++      assertAdmission();
++      if (!preparation) {
++        throw new Error("Canonical host turn was not prepared");
++      }
++      await preparation;
++      await Promise.allSettled(pending);
++      assertCurrent();
++      return capturedSnapshot();
++    },
++  };
++}
+diff --git a/src/agents/harness/provider-route-selection.test.ts b/src/agents/harness/provider-route-selection.test.ts
+index a81653f9e17152e72cf194f6b35d270a037a334e..2ae66c4de9ee81c9b2a6859be183045d149f0a69 100644
+--- a/src/agents/harness/provider-route-selection.test.ts
++++ b/src/agents/harness/provider-route-selection.test.ts
+@@ -15,6 +15,7 @@ import {
+ } from "../model-catalog-fixtures.test-support.js";
+ import { prepareAgentRuntimeAuth } from "../runtime-plan/prepare-auth.js";
+ import { registerAgentHarness } from "./registry.js";
++import { resolveAgentHarnessSelectionDecision } from "./selection-decision.js";
+ import { selectAgentHarness, selectAgentHarnessForPreparedModelProviders } from "./selection.js";
+ import { projectPreparedModelProvider } from "./support.js";
+ import type { AgentHarness } from "./types.js";
+@@ -145,3 +146,50 @@ describe("registered provider route selection", () => {
+     ).toThrow(/requires subscription authentication/);
+   });
+ });
++
++it("prepares the configured native owner before checking finalized authentication", () => {
++  let probes = 0;
++  registerHarness(
++    "fixture-native",
++    ({ modelProvider }) => {
++      probes++;
++      return modelProvider?.preparedAuth?.source === "harness" &&
++        modelProvider.preparedAuth.requirement === "subscription"
++        ? { supported: true }
++        : { supported: false, reason: "Missing prepared native auth" };
++    },
++    "fixture-native",
++  );
++  const params = {
++    provider: "fixture-native",
++    modelId: "fixture-model",
++    agentHarnessRuntimeOverride: "fixture-native",
++  };
++  const preparation = resolveAgentHarnessSelectionDecision({ ...params, preparationOnly: true });
++  expect(preparation.selectedHarnessId).toBe("fixture-native");
++  expect(probes).toBe(0);
++  expect(() =>
++    resolveAgentHarnessSelectionDecision({
++      ...params,
++      preparationOnly: true,
++      preparedModelProvider: true,
++    }),
++  ).toThrow("Missing prepared native auth");
++  const prepared = resolveAgentHarnessSelectionDecision({
++    ...params,
++    preparedModelProvider: true,
++    modelProvider: { preparedAuth: { source: "harness", requirement: "subscription" } },
++  });
++  expect(prepared.selectedHarnessId).toBe("fixture-native");
++  expect(probes).toBe(2);
++});
++
++it("never dispatches a provisional owner without prepared provider routes", () => {
++  expect(() =>
++    selectAgentHarnessForPreparedModelProviders({
++      provider: "fixture-native",
++      modelId: "fixture-model",
++      modelProviders: [],
++    }),
++  ).toThrow("requires prepared model routes");
++});
+diff --git a/src/agents/harness/selection-decision.ts b/src/agents/harness/selection-decision.ts
+index 461ab4b1ff471ca0c22468215f6600502279f4f7..29585c44176e6d3c73ea6dc10212d55b06c7199e 100644
+--- a/src/agents/harness/selection-decision.ts
++++ b/src/agents/harness/selection-decision.ts
+@@ -27,6 +27,8 @@ export type AgentHarnessSelectionParams = {
+ export type AgentHarnessSelectionDecisionParams = AgentHarnessSelectionParams & {
+   /** Finalized route/auth facts must always pass harness support, including persisted pins. */
+   preparedModelProvider?: boolean;
++  /** Internal provisional ownership for catalog/auth preparation, never dispatch. */
++  preparationOnly?: boolean;
+ };
+ 
+ export type AgentHarnessPreparedModelProvider = NonNullable<
+diff --git a/src/agents/harness/selection.revocation.cases.ts b/src/agents/harness/selection.revocation.cases.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..026f5d1abbeded8e180d1f54566c8afaa57eb21d
+--- /dev/null
++++ b/src/agents/harness/selection.revocation.cases.ts
+@@ -0,0 +1,184 @@
++import path from "node:path";
++import { expect, it, vi } from "vitest";
++import { replaceSessionEntry } from "../../config/sessions/session-accessor.js";
++import { rotateAgentRunRegistryLifecycleGeneration } from "../../infra/agent-run-registry.js";
++import { createUserTurnTranscriptRecorder } from "../../sessions/user-turn-transcript.js";
++import { createDeferredCore } from "../../shared/deferred.js";
++import type {
++  EmbeddedRunAttemptParams,
++  EmbeddedRunAttemptResult,
++} from "../embedded-agent-runner/run/types.js";
++import { getRegisteredAgentHarness } from "./registry.js";
++import { runAgentHarnessAttempt } from "./selection.js";
++import { createAttemptResult } from "./selection.test-support.js";
++import type { AgentHarness } from "./types.js";
++
++/** Use the selection fixture's existing admission, registry and lifecycle hooks. */
++export function registerSelectionRevocationCases({
++  createAttemptParams,
++  createCanonicalAttemptParams,
++  registerHarness,
++  sessionsDir,
++}: {
++  createAttemptParams: () => EmbeddedRunAttemptParams;
++  createCanonicalAttemptParams: () => EmbeddedRunAttemptParams;
++  registerHarness: (overrides?: Partial<AgentHarness>) => AgentHarness;
++  sessionsDir: () => string;
++}): void {
++  it.each(["failed", "ok", "unprepared"] as const)(
++    "retains only captured canonical facts after native authority revocation (%s)",
++    async (outcome) => {
++      const params = createCanonicalAttemptParams();
++      const target = {
++        agentId: "main",
++        sessionId: params.sessionId,
++        sessionKey: "agent:main:" + params.sessionId,
++        storePath: path.join(sessionsDir(), "sessions.json"),
++      };
++      await replaceSessionEntry(target, {
++        sessionId: params.sessionId,
++        updatedAt: 1,
++        activeWriterRunId: params.runId,
++      });
++      params.sessionKey = target.sessionKey;
++      params.sessionTarget = target;
++      params.userTurnTranscriptRecorder = createUserTurnTranscriptRecorder({
++        input: { text: "canonical input", timestamp: 1, idempotencyKey: params.runId + ":user" },
++        target: { ...target, sessionEntry: undefined },
++      });
++      let revoked = false;
++      const harness = registerHarness({
++        runAttempt: async (attempt) => {
++          if (outcome !== "unprepared") {
++            const host = attempt.hostCapabilities;
++            if (!host?.prepareTranscript || !host.appendAssistantMessage) {
++              throw new Error("expected canonical host capabilities");
++            }
++            await host.prepareTranscript();
++            await host.appendAssistantMessage({
++              id: "before-revocation",
++              text: "canonical receipt",
++            });
++          }
++          revoked = true;
++          const result = createAttemptResult(params.sessionId);
++          return {
++            ...result,
++            assistantTexts: ["untrusted success"],
++            successfulCronAdds: 99,
++            terminal: outcome === "ok" ? { kind: "ok" } : { kind: "aborted", source: "external" },
++          };
++        },
++      });
++      const registration = getRegisteredAgentHarness(harness.id);
++      if (!registration) {
++        throw new Error("expected registered native harness");
++      }
++      const runtime = {
++        harness: registration.harness,
++        auth: "native" as const,
++        assertCurrent: async () => {
++          if (revoked) {
++            throw new Error("native authority revoked");
++          }
++        },
++      };
++      const pending = runAgentHarnessAttempt(params, runtime);
++      if (outcome !== "failed") {
++        await expect(pending).rejects.toThrow("native authority revoked");
++      } else {
++        const result = await pending;
++        expect(result.terminal).toEqual({ kind: "aborted", source: "external" });
++        expect(result.assistantTexts).toEqual([]);
++        expect(result.successfulCronAdds).toBeUndefined();
++        expect(result.messagesSnapshot.at(-1)).toMatchObject({
++          role: "assistant",
++          content: [{ type: "text", text: "canonical receipt" }],
++        });
++        expect(result.replayMetadata).toEqual({ replaySafe: false, hadPotentialSideEffects: true });
++      }
++    },
++  );
++
++  it.each(["close", "abort", "lifecycle replacement"] as const)(
++    "revokes retained settled-turn callbacks after %s",
++    async (revocation) => {
++      const controller = new AbortController();
++      const params = { ...createAttemptParams(), abortSignal: controller.signal };
++      const context = { source: "harness" as const, data: "captured while active" };
++      const capture = vi.fn(async () => context);
++      const observeDelivery = vi.fn();
++      params.onSettledTurn = async (settled, captureContext) => {
++        observeDelivery();
++        settled.settledTurnFinalizationContext = await captureContext();
++      };
++      let retained!: NonNullable<EmbeddedRunAttemptParams["onSettledTurn"]>;
++      registerHarness({
++        runAttempt: async (attempt) => {
++          retained = attempt.onSettledTurn!;
++          const settled = createAttemptResult("native");
++          await retained(settled, capture);
++          expect(settled.settledTurnFinalizationContext).toEqual(context);
++          if (revocation === "abort") {
++            controller.abort(new Error("attempt aborted"));
++          } else if (revocation === "lifecycle replacement") {
++            rotateAgentRunRegistryLifecycleGeneration();
++          }
++          if (revocation !== "close") {
++            await expect(retained(settled, capture)).rejects.toThrow(
++              /no longer active|attempt aborted/,
++            );
++          }
++          return settled;
++        },
++      });
++
++      const result = await runAgentHarnessAttempt(params);
++      const lateCapture = vi.fn(async () => ({ source: "unavailable" as const }));
++      await expect(retained(result, lateCapture)).rejects.toThrow(
++        /no longer active|attempt aborted/,
++      );
++      expect(observeDelivery).toHaveBeenCalledOnce();
++      expect(capture).toHaveBeenCalledOnce();
++      expect(lateCapture).not.toHaveBeenCalled();
++      expect(result.settledTurnFinalizationContext).toEqual(context);
++    },
++  );
++
++  it.each(["close", "abort", "lifecycle replacement"] as const)(
++    "rejects unawaited settled-turn capture after %s",
++    async (revocation) => {
++      const controller = new AbortController();
++      const params = { ...createAttemptParams(), abortSignal: controller.signal };
++      const captureStarted = createDeferredCore();
++      const captured =
++        createDeferredCore<EmbeddedRunAttemptResult["settledTurnFinalizationContext"]>();
++      const settled = createAttemptResult("native");
++      params.onSettledTurn = async (attempt, captureContext) => {
++        attempt.settledTurnFinalizationContext = await captureContext();
++      };
++      let pending!: Promise<void>;
++      registerHarness({
++        runAttempt: async (attempt) => {
++          pending = attempt.onSettledTurn!(settled, async () => {
++            captureStarted.resolve();
++            return captured.promise;
++          });
++          await captureStarted.promise;
++          if (revocation === "abort") {
++            controller.abort(new Error("attempt aborted"));
++          } else if (revocation === "lifecycle replacement") {
++            rotateAgentRunRegistryLifecycleGeneration();
++          }
++          return settled;
++        },
++      });
++
++      const result = await runAgentHarnessAttempt(params);
++      captured.resolve({ source: "harness", data: "late capture" });
++      await expect(pending).rejects.toThrow(/no longer active|attempt aborted/);
++      expect(settled.settledTurnFinalizationContext).toBeUndefined();
++      expect(result.settledTurnFinalizationContext).toBeUndefined();
++    },
++  );
++}
+diff --git a/src/agents/harness/selection.test.ts b/src/agents/harness/selection.test.ts
+index e678259bf7075538aff908e0432d20a58174459b..997b1371d5717fb1d4579666ddcdfa8534ca5cc7 100644
+--- a/src/agents/harness/selection.test.ts
++++ b/src/agents/harness/selection.test.ts
+@@ -102,6 +102,7 @@ import {
+   selectAgentHarnessForPreparedModelProviders,
+ } from "./selection.js";
+ import { registerSelectionQueueInputCases } from "./selection.queue-input.cases.js";
++import { registerSelectionRevocationCases } from "./selection.revocation.cases.js";
+ import {
+   createHarnessAttemptParams,
+   createAttemptResult,
+@@ -488,88 +489,13 @@ describe("runAgentHarnessAttempt", () => {
+       createAttemptParams(providerRuntimeConfig("codex", "openclaw")),
+   });
+   registerSelectionQueueInputCases({ createAttemptParams });
+-
+-  it.each(["close", "abort", "lifecycle replacement"] as const)(
+-    "revokes retained settled-turn callbacks after %s",
+-    async (revocation) => {
+-      const controller = new AbortController();
+-      const params = { ...createAttemptParams(), abortSignal: controller.signal };
+-      const context = { source: "harness" as const, data: "captured while active" };
+-      const capture = vi.fn(async () => context);
+-      const observeDelivery = vi.fn();
+-      params.onSettledTurn = async (settled, captureContext) => {
+-        observeDelivery();
+-        settled.settledTurnFinalizationContext = await captureContext();
+-      };
+-      let retained!: NonNullable<EmbeddedRunAttemptParams["onSettledTurn"]>;
+-      registerHarness({
+-        runAttempt: async (attempt) => {
+-          retained = attempt.onSettledTurn!;
+-          const settled = createAttemptResult("native");
+-          await retained(settled, capture);
+-          expect(settled.settledTurnFinalizationContext).toEqual(context);
+-          if (revocation === "abort") {
+-            controller.abort(new Error("attempt aborted"));
+-          } else if (revocation === "lifecycle replacement") {
+-            rotateAgentRunRegistryLifecycleGeneration();
+-          }
+-          if (revocation !== "close") {
+-            await expect(retained(settled, capture)).rejects.toThrow(
+-              /no longer active|attempt aborted/,
+-            );
+-          }
+-          return settled;
+-        },
+-      });
+-
+-      const result = await runAgentHarnessAttempt(params);
+-      const lateCapture = vi.fn(async () => ({ source: "unavailable" as const }));
+-      await expect(retained(result, lateCapture)).rejects.toThrow(
+-        /no longer active|attempt aborted/,
+-      );
+-      expect(observeDelivery).toHaveBeenCalledOnce();
+-      expect(capture).toHaveBeenCalledOnce();
+-      expect(lateCapture).not.toHaveBeenCalled();
+-      expect(result.settledTurnFinalizationContext).toEqual(context);
+-    },
+-  );
+-
+-  it.each(["close", "abort", "lifecycle replacement"] as const)(
+-    "rejects unawaited settled-turn capture after %s",
+-    async (revocation) => {
+-      const controller = new AbortController();
+-      const params = { ...createAttemptParams(), abortSignal: controller.signal };
+-      const captureStarted = createDeferredCore();
+-      const captured =
+-        createDeferredCore<EmbeddedRunAttemptResult["settledTurnFinalizationContext"]>();
+-      const settled = createAttemptResult("native");
+-      params.onSettledTurn = async (attempt, captureContext) => {
+-        attempt.settledTurnFinalizationContext = await captureContext();
+-      };
+-      let pending!: Promise<void>;
+-      registerHarness({
+-        runAttempt: async (attempt) => {
+-          pending = attempt.onSettledTurn!(settled, async () => {
+-            captureStarted.resolve();
+-            return captured.promise;
+-          });
+-          await captureStarted.promise;
+-          if (revocation === "abort") {
+-            controller.abort(new Error("attempt aborted"));
+-          } else if (revocation === "lifecycle replacement") {
+-            rotateAgentRunRegistryLifecycleGeneration();
+-          }
+-          return settled;
+-        },
+-      });
+-
+-      const result = await runAgentHarnessAttempt(params);
+-      captured.resolve({ source: "harness", data: "late capture" });
+-      await expect(pending).rejects.toThrow(/no longer active|attempt aborted/);
+-      expect(settled.settledTurnFinalizationContext).toBeUndefined();
+-      expect(result.settledTurnFinalizationContext).toBeUndefined();
+-    },
+-  );
++  registerSelectionRevocationCases({
++    createAttemptParams,
++    registerHarness,
++    sessionsDir: () => generationState.sessionsDir(),
++    createCanonicalAttemptParams: () =>
++      createAttemptParams(providerRuntimeConfig("codex", "codex")),
++  });
+ 
+   it.each(["workspace", "explicit cwd"] as const)(
+     "binds native provenance to staged input before dispatch and preserves it on a suppressed retry (%s)",
+diff --git a/src/agents/harness/selection.ts b/src/agents/harness/selection.ts
+index c1ba1458efabe7001c39106319e143949478734c..c0fd031b7b748e88331d30d44e63b3c8c0f99f7b 100644
+--- a/src/agents/harness/selection.ts
++++ b/src/agents/harness/selection.ts
+@@ -97,6 +97,13 @@ export function selectAgentHarness(params: AgentHarnessSelectionParams): AgentHa
+   return selectAgentHarnessDecision(params).harness;
+ }
+ 
++/** Resolves ownership before auth; final prepared-route selection remains mandatory. */
++export function resolveAgentHarnessPreparationOwner(
++  params: AgentHarnessSelectionParams,
++): AgentHarness {
++  return selectAgentHarnessDecision({ ...params, preparationOnly: true }).harness;
++}
++
+ /** Selects one harness that can preserve every prepared route/auth retry candidate. */
+ export function selectAgentHarnessForPreparedModelProviders(
+   params: Omit<AgentHarnessSelectionParams, "modelProvider"> & {
+@@ -105,7 +112,7 @@ export function selectAgentHarnessForPreparedModelProviders(
+ ): AgentHarness {
+   const { modelProviders, ...selectionParams } = params;
+   if (modelProviders.length === 0) {
+-    return selectAgentHarness(selectionParams);
++    throw new AgentHarnessPreflightError("Agent harness selection requires prepared model routes.");
+   }
+   const decisions = modelProviders.map((modelProvider) =>
+     selectAgentHarnessDecision({
+@@ -250,7 +257,7 @@ export async function runAgentHarnessAttempt(
+           sessionKey: params.sessionKey,
+           agentHarnessId: params.agentHarnessId,
+           agentHarnessRuntimeOverride: params.agentHarnessRuntimeOverride,
+-          preparedModelProvider: params.runtimePlan?.auth !== undefined,
++          preparedModelProvider: true,
+         });
+   const harness = selection.harness;
+   // Capture this registration before any awaited preparation; IDs and dispatch methods
+@@ -285,6 +292,8 @@ export async function runAgentHarnessAttempt(
+                 ? nativeSessionRuntime.modelRef
+                 : { provider: params.provider, model: params.modelId },
+           );
++    // Capture the host reader before plugin invocation can replace its parameter fields.
++    const readCapturedSettlement = prepared.hostCapabilities?.readSettledTurnSnapshot;
+     try {
+       modelExecution?.assertCurrent();
+       const result = await runAgentHarnessLifecycleAttempt(
+@@ -319,8 +328,34 @@ export async function runAgentHarnessAttempt(
+           return harness.runAttempt(attempt);
+         },
+       );
+-      await nativeSessionRuntime?.assertCurrent();
+-      modelExecution?.assertCurrent();
++      try {
++        await nativeSessionRuntime?.assertCurrent();
++        modelExecution?.assertCurrent();
++      } catch (error) {
++        // Revocation still rejects success. Only this host's already-captured
++        // failed/aborted facts may settle; no plugin result can revive authority.
++        if (result.terminal.kind === "ok" || !readCapturedSettlement) {
++          throw error;
++        }
++        let snapshot;
++        try {
++          snapshot = await readCapturedSettlement();
++        } catch {
++          throw error;
++        }
++        return Object.assign(snapshot, {
++          terminal: { kind: "aborted" as const, source: "external" as const },
++          sessionIdUsed: params.sessionId,
++          agentHarnessId: harness.id,
++          runtimeModelSelection: { provider: params.provider, model: params.modelId },
++          assistantTexts: [],
++          lastAssistant: undefined,
++          currentAttemptAssistant: undefined,
++          cloudCodeAssistFormatError: false,
++          replayMetadata: { replaySafe: false, hadPotentialSideEffects: true },
++          itemLifecycle: { startedCount: 1, completedCount: 0, activeCount: 0 },
++        });
++      }
+       return result;
+     } finally {
+       modelExecution?.release();
+diff --git a/src/agents/runtime-plan/auth.ts b/src/agents/runtime-plan/auth.ts
+index 104ccab6d00898ad1336f9ac89a17a8b2da7e884..3f7895941d52efd8b397b7f47b8c103e978a6f2f 100644
+--- a/src/agents/runtime-plan/auth.ts
++++ b/src/agents/runtime-plan/auth.ts
+@@ -105,3 +105,18 @@ export function buildAgentRuntimeAuthPlan(params: {
+     ...(params.credentialSource ? { credentialSource: params.credentialSource } : {}),
+   } satisfies AgentRuntimeAuthPlan;
+ }
++
++/** True when a prepared auth tuple can be reused for this exact compaction target. */
++export function agentRuntimeAuthPlanMatchesTarget(
++  plan: AgentRuntimeAuthPlan,
++  target: { provider: string; modelId: string },
++): boolean {
++  const route = plan.modelRoute;
++  const provider = route?.provider ?? plan.providerForAuth;
++  const modelId = route?.modelId ?? plan.modelId;
++  return (
++    modelId !== undefined &&
++    provider.trim().toLowerCase() === target.provider.trim().toLowerCase() &&
++    modelId === target.modelId
++  );
++}
+diff --git a/src/agents/runtime-plan/prepare-auth.ts b/src/agents/runtime-plan/prepare-auth.ts
+index a20ee80383a0263cedd7261a6238880d3161bc9f..8424964fa0a47163ec878f2451bd4943ab4af7bf 100644
+--- a/src/agents/runtime-plan/prepare-auth.ts
++++ b/src/agents/runtime-plan/prepare-auth.ts
+@@ -68,6 +68,8 @@ import type {
+   PreparedAgentRuntimeAuthAttempt,
+ } from "./types.js";
+ 
++export { agentRuntimeAuthPlanMatchesTarget } from "./auth.js";
++
+ /**
+  * The only way to refuse a turn because its auth profiles are in cooldown. It carries the
+  * stored cooldown reason (billing, rate limit, auth) so every surface names the real cause.
+@@ -154,21 +156,6 @@ export function preparedAgentRuntimeProfileAttemptHasCandidate(params: {
+   );
+ }
+ 
+-/** True when a prepared auth tuple can be reused for this exact compaction target. */
+-export function agentRuntimeAuthPlanMatchesTarget(
+-  plan: AgentRuntimeAuthPlan,
+-  target: { provider: string; modelId: string },
+-): boolean {
+-  const route = plan.modelRoute;
+-  const provider = route?.provider ?? plan.providerForAuth;
+-  const modelId = route?.modelId ?? plan.modelId;
+-  return (
+-    modelId !== undefined &&
+-    provider.trim().toLowerCase() === target.provider.trim().toLowerCase() &&
+-    modelId === target.modelId
+-  );
+-}
+-
+ function resolveProfile(
+   params: PrepareAgentRuntimeAuthPlanParams,
+   profileId: string,
+@@ -327,7 +314,7 @@ export function prepareAgentRuntimeAuth(
+       : undefined);
+   const harnessAuthOwnerId = params.harnessId?.trim() || params.harnessRuntime?.trim();
+   const runtimeAuthOwner =
+-    harnessOwnsOpenAIAuth && params.harnessAuthBootstrap === "harness" && harnessAuthOwnerId
++    params.harnessAuthBootstrap === "harness" && harnessAuthOwnerId
+       ? { id: harnessAuthOwnerId }
+       : undefined;
+   const harnessAllowsAuthProfileForwarding = params.allowHarnessAuthProfileForwarding !== false;
+@@ -715,7 +702,12 @@ export function prepareAgentRuntimeAuth(
+     const plan = buildAgentRuntimeAuthPlan({
+       ...authPlanParams,
+       deferredRouteSupport: routeAuthDecision.routeSupport,
++      ...(resolution.routes.length === 1
++        ? { modelRoute: toPreparedRoute(resolution.routes[0]!) }
++        : {}),
+     });
++    // Compatibility proves the exact transport, never a credential.
++    plan.harnessAuthProvider = params.provider;
+     return { plan, attempts: [{ kind: "implicit", plan }] };
+   }
+   if (routeAuthDecision.kind !== "selected") {
+diff --git a/src/plugin-sdk/agent-harness-runtime.ts b/src/plugin-sdk/agent-harness-runtime.ts
+index 96b823259d26c519bf7b3e6eb9112bd88422e4a2..4a476fa8b8e64ab7116df26a504c3991cfbfb6f0 100644
+--- a/src/plugin-sdk/agent-harness-runtime.ts
++++ b/src/plugin-sdk/agent-harness-runtime.ts
+@@ -132,6 +132,7 @@ export {
+ export { formatFastModeAutoProgressText, resolveFastModeForElapsed } from "../shared/fast-mode.js";
+ export type { AgentMessage } from "../agents/runtime/index.js";
+ export type { FastModeAutoProgressState } from "../shared/fast-mode.js";
++export type { AgentHarnessHostTurnSnapshot } from "../agents/harness/host-capability-types.js";
+ export type {
+   AgentHarness,
+   AgentHarnessV2,
+diff --git a/src/plugins/plugin-instance-module-loader.ts b/src/plugins/plugin-instance-module-loader.ts
+index 4ed38478f53c74b741e50f0c1128a3bfb7aadd32..273621c87b600b788b0a5223e7b0fc620ffbc3c7 100644
+--- a/src/plugins/plugin-instance-module-loader.ts
++++ b/src/plugins/plugin-instance-module-loader.ts
+@@ -7,6 +7,7 @@ import type { JitiOptions, JitiResolveOptions } from "jiti";
+ import { isNativeEsmPackage } from "../infra/native-module-format.js";
+ import { isPathInside } from "../infra/path-guards.js";
+ import { resolveGlobalMap, resolveGlobalSingleton } from "../shared/global-singleton.js";
++import { shouldRejectHardlinkedPluginFiles } from "./hardlink-policy.js";
+ import { createJiti } from "./jiti-factory.js";
+ import {
+   resolvePluginLoaderTryNative,
+@@ -345,23 +346,26 @@ export function bindPluginInstanceModuleLoader(input: PluginInstanceModuleLoader
+     artifact,
+     bindPluginInstanceModuleLoader,
+   );
+-  const capturedEntry = retained && artifact.resolve(params.source);
++  const rejectHardlinks = shouldRejectHardlinkedPluginFiles({
++    origin: params.origin,
++    rootDir: params.rootDir,
++  });
++  const capturedEntry = retained && artifact.resolve(params.source, rejectHardlinks);
+   const bindModuleLoader: typeof bindRecoveredModuleLoader = (load, hasSource) =>
+-    bindRecoveredModuleLoader(
+-      retained
+-        ? (source) => {
+-            const captured = artifact.resolve(source);
+-            if (retained.modules.has(captured)) {
+-              return retained.modules.get(captured);
+-            }
+-            const value = load(source);
+-            retained.modules.set(captured, value);
+-            retained.loaded ||= captured === capturedEntry;
+-            return value;
+-          }
+-        : load,
+-      hasSource,
+-    );
++    bindRecoveredModuleLoader((source) => {
++      // Public sidecars must obey the same captured-source file policy as entries,
++      // including native recovery and non-retained module loaders.
++      const captured = artifact.resolve(source, rejectHardlinks);
++      if (retained?.modules.has(captured)) {
++        return retained.modules.get(captured);
++      }
++      const value = load(source);
++      if (retained) {
++        retained.modules.set(captured, value);
++        retained.loaded ||= captured === capturedEntry;
++      }
++      return value;
++    }, hasSource);
+   const aliases = preparePluginLoaderAliases({
+     modulePath: params.source,
+     argv1: process.argv[1],
+diff --git a/src/plugins/provider-model-routes.third-party.test.ts b/src/plugins/provider-model-routes.third-party.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a4169abaef5ff0f3be08c2364fa0556504c6a9df
+--- /dev/null
++++ b/src/plugins/provider-model-routes.third-party.test.ts
+@@ -0,0 +1,316 @@
++import fs from "node:fs";
++import path from "node:path";
++import { afterEach, expect, it, vi } from "vitest";
++import { useAutoCleanupTempDirTracker } from "../../test/helpers/temp-dir.js";
++import { selectAgentHarness } from "../agents/harness/selection.js";
++import { prepareAgentRuntimeAuth } from "../agents/runtime-plan/prepare-auth.js";
++import { withPluginMetadataSnapshotScope } from "./current-plugin-metadata-snapshot.js";
++import { loadOpenClawPlugins } from "./loader.js";
++import {
++  resetPluginLoaderTestStateForTest,
++  useNoBundledPlugins,
++  writePlugin,
++} from "./loader.test-fixtures.js";
++import type { PluginManifestRecord } from "./manifest-registry.js";
++import { createPluginMetadataSnapshotFixture } from "./plugin-metadata.test-support.js";
++import { resolveProviderModelRoutes } from "./provider-model-routes.js";
++import { resolveProviderPolicySurface } from "./provider-public-artifacts.js";
++import * as publicArtifacts from "./provider-public-artifacts.js";
++import type { PluginRegistry } from "./registry-types.js";
++import { disposePluginRegistryInstances } from "./runtime.js";
++import { withPluginRuntimeRegistryScope } from "./runtime/gateway-request-scope.js";
++
++const temporary = useAutoCleanupTempDirTracker(afterEach);
++const registries: PluginRegistry[] = [];
++afterEach(async () => {
++  for (const registry of registries.splice(0)) {
++    await disposePluginRegistryInstances(registry);
++  }
++  resetPluginLoaderTestStateForTest();
++  vi.unstubAllEnvs();
++});
++
++function fixture(
++  options: {
++    enabled?: boolean;
++    allowed?: boolean;
++    policy?: boolean;
++    artifact?: "missing" | "symlink" | "hardlink";
++  } = {},
++) {
++  useNoBundledPlugins();
++  const plugin = writePlugin({
++    dir: temporary.make("third-party-provider-"),
++    id: "fixture-owner",
++    registration:
++      'api.registerProvider({ id: "fixture-native", label: "Fixture", auth: [] });' +
++      'api.registerAgentHarness({ id: "fixture-native", label: "Fixture native", nativeModelPolicySupport: "exact",' +
++      'supports: ({ modelProvider }) => ({ supported: modelProvider?.runtimePolicy?.compatibleIds.includes("fixture-native") === true }),' +
++      'async runAttempt() { throw new Error("No inference in admission test"); } });',
++  });
++  fs.writeFileSync(
++    path.join(plugin.dir, "openclaw.plugin.json"),
++    JSON.stringify({
++      id: plugin.id,
++      providers: ["fixture-native"],
++      configSchema: { type: "object", properties: {} },
++    }),
++  );
++  fs.writeFileSync(
++    path.join(plugin.dir, "provider-policy-api.js"),
++    'exports.resolveModelRoutes = () => ({ kind: "routes", routes: [{ api: "anthropic-messages", baseUrl: "https://native.example.invalid", authRequirement: "subscription", requestTransportOverrides: "none",' +
++      (options.policy === false ? "" : 'runtimePolicy: { compatibleIds: ["fixture-native"] },') +
++      "}] });",
++  );
++  const artifact = path.join(plugin.dir, "provider-policy-api.js");
++  if (options.artifact) {
++    const outside = path.join(temporary.make("outside-policy-"), "policy.js");
++    fs.writeFileSync(outside, 'throw new Error("escaped policy executed");');
++    fs.unlinkSync(artifact);
++    if (options.artifact === "symlink") {
++      fs.symlinkSync(outside, artifact);
++    }
++    if (options.artifact === "hardlink") {
++      fs.linkSync(outside, artifact);
++    }
++  }
++  const config = {
++    plugins: {
++      allow: options.allowed === false ? ["another-plugin"] : [plugin.id],
++      entries: { [plugin.id]: { enabled: options.enabled !== false } },
++      load: { paths: [plugin.file] },
++      slots: { memory: "none" },
++    },
++  };
++  const registry = loadOpenClawPlugins({ config, activate: false, cache: false });
++  registries.push(registry);
++  const snapshot = createPluginMetadataSnapshotFixture({
++    plugins: [
++      {
++        id: plugin.id,
++        origin: "config",
++        rootDir: plugin.dir,
++        source: plugin.file,
++        providers: ["fixture-native"],
++      },
++    ],
++  });
++  const run = <T>(callback: () => T) =>
++    withPluginRuntimeRegistryScope(registry, () =>
++      withPluginMetadataSnapshotScope(snapshot, callback),
++    );
++  return { plugin, config, registry, snapshot, run };
++}
++
++it("admits an operator-allowed third-party route through the real loader and selector", () => {
++  const f = fixture();
++  expect(f.registry.plugins.find((p) => p.id === f.plugin.id)).toMatchObject({
++    status: "loaded",
++    enabled: true,
++  });
++  f.run(() => {
++    expect(
++      resolveProviderModelRoutes({
++        provider: "fixture-native",
++        modelId: "model-a",
++        config: f.config,
++      }),
++    ).toMatchObject({ kind: "routes" });
++    expect(
++      selectAgentHarness({ provider: "fixture-native", modelId: "model-a", config: f.config }).id,
++    ).toBe("fixture-native");
++  });
++});
++
++it.each([{ enabled: false }, { allowed: false }])(
++  "does not admit disabled or disallowed owners: %j",
++  (options) => {
++    const f = fixture(options);
++    f.run(() =>
++      expect(
++        resolveProviderModelRoutes({ provider: "fixture-native", config: f.config }),
++      ).toBeNull(),
++    );
++  },
++);
++
++it("does not infer native compatibility without runtimePolicy", () => {
++  const f = fixture({ policy: false });
++  f.run(() =>
++    expect(
++      selectAgentHarness({ provider: "fixture-native", modelId: "model-a", config: f.config }).id,
++    ).toBe("openclaw"),
++  );
++});
++
++it("does not grant cold policy hooks or official provenance to an admitted third party", () => {
++  const f = fixture();
++  expect(f.registry.plugins.find((p) => p.id === f.plugin.id)?.trustedOfficialInstall).not.toBe(
++    true,
++  );
++  f.run(() =>
++    expect(
++      resolveProviderPolicySurface("fixture-native", { manifestRegistry: f.snapshot }),
++    ).toBeNull(),
++  );
++  withPluginMetadataSnapshotScope(f.snapshot, () =>
++    expect(resolveProviderModelRoutes({ provider: "fixture-native", config: f.config })).toBeNull(),
++  );
++});
++
++it.each(["id", "root", "source", "provider", "origin"])(
++  "rejects mismatched metadata %s",
++  (field) => {
++    const f = fixture();
++    const owner: PluginManifestRecord = { ...f.snapshot.plugins[0]! };
++    if (field === "id") {
++      owner.id = "impostor";
++    }
++    if (field === "root") {
++      owner.rootDir = temporary.make("wrong-owner-");
++    }
++    if (field === "source") {
++      owner.source = path.join(owner.rootDir, "impostor.js");
++    }
++    if (field === "provider") {
++      owner.providers = ["other-provider"];
++    }
++    if (field === "origin") {
++      owner.origin = "global";
++    }
++    f.run(() =>
++      expect(
++        publicArtifacts.resolveLoadedProviderModelRouteSurface("fixture-native", {
++          manifestRegistry: { plugins: [owner] },
++          config: f.config,
++        }),
++      ).toBeNull(),
++    );
++  },
++);
++
++it.each([
++  { enabled: false },
++  { allow: ["another-plugin"] },
++  { deny: ["fixture-owner"] },
++  { entries: { "fixture-owner": { enabled: false } } },
++])("honors request policy restrictions after admission: %j", (plugins) => {
++  const f = fixture();
++  f.run(() =>
++    expect(
++      resolveProviderModelRoutes({ provider: "fixture-native", config: { plugins } }),
++    ).toBeNull(),
++  );
++});
++
++it.each(["missing", "symlink"] as const)("never executes %s policy artifacts", (artifact) => {
++  const f = fixture({ artifact });
++  f.run(() =>
++    expect(resolveProviderModelRoutes({ provider: "fixture-native", config: f.config })).toBeNull(),
++  );
++});
++
++it("rejects captured hardlinked policy before execution", () => {
++  const f = fixture({ artifact: "hardlink" });
++  f.run(() =>
++    expect(() =>
++      resolveProviderModelRoutes({ provider: "fixture-native", config: f.config }),
++    ).toThrow("Plugin source is hardlinked"),
++  );
++});
++
++it("does not borrow a normalized duplicate owner's artifact when canonical winner has none", () => {
++  useNoBundledPlugins();
++  const make = (id: string, provider: string, artifact: boolean) => {
++    const p = writePlugin({
++      dir: temporary.make("owner-lock-"),
++      id,
++      registration:
++        "api.registerProvider({id:" + JSON.stringify(provider) + ',label:"Fixture",auth:[]});',
++    });
++    fs.writeFileSync(
++      path.join(p.dir, "openclaw.plugin.json"),
++      JSON.stringify({
++        id,
++        providers: [provider],
++        configSchema: { type: "object", properties: {} },
++      }),
++    );
++    if (artifact) {
++      fs.writeFileSync(
++        path.join(p.dir, "provider-policy-api.js"),
++        'exports.resolveModelRoutes=()=>{throw Error("wrong owner artifact executed")};',
++      );
++    }
++    return p;
++  };
++  const a = make("owner-a", "fixture-native", false),
++    b = make("owner-b", "FIXTURE-NATIVE", true);
++  const config = {
++    plugins: {
++      allow: [a.id, b.id],
++      load: { paths: [a.file, b.file] },
++      slots: { memory: "none" },
++      entries: { [a.id]: { enabled: true }, [b.id]: { enabled: true } },
++    },
++  };
++  const registry = loadOpenClawPlugins({ config, activate: false, cache: false });
++  registries.push(registry);
++  const snapshot = createPluginMetadataSnapshotFixture({
++    plugins: [a, b].map((p, i) => ({
++      id: p.id,
++      origin: "config" as const,
++      rootDir: p.dir,
++      source: p.file,
++      providers: [i ? "FIXTURE-NATIVE" : "fixture-native"],
++    })),
++  });
++  withPluginRuntimeRegistryScope(registry, () =>
++    withPluginMetadataSnapshotScope(snapshot, () => {
++      expect(registry.providers.map((p) => p.pluginId)).toEqual(
++        expect.arrayContaining([a.id, b.id]),
++      );
++      expect(
++        publicArtifacts.resolveLoadedProviderModelRouteSurface("fixture-native", {
++          manifestRegistry: snapshot,
++          config,
++        }),
++      ).toBeNull();
++    }),
++  );
++});
++
++it("prepares native auth only for the admitted exact route owner", () => {
++  const f = fixture();
++  f.run(() => {
++    const input = {
++      provider: "fixture-native",
++      modelId: "model-a",
++      config: f.config,
++      env: {},
++      authProfileStore: { version: 1, profiles: {} },
++      harnessId: "fixture-native",
++      harnessRuntime: "fixture-native",
++      harnessAuthBootstrap: "harness" as const,
++      allowHarnessAuthProfileForwarding: false,
++    };
++    const prepared = prepareAgentRuntimeAuth(input);
++    expect(prepared.attempts).toHaveLength(1);
++    expect(prepared.attempts[0]?.kind).toBe("implicit");
++    expect(prepared.plan.harnessAuthProvider).toBe("fixture-native");
++    expect(prepared.plan.modelRoute).toMatchObject({
++      api: "anthropic-messages",
++      baseUrl: "https://native.example.invalid",
++      authRequirement: "subscription",
++      runtimePolicy: { compatibleIds: ["fixture-native"] },
++    });
++    expect(() => prepareAgentRuntimeAuth({ ...input, harnessAuthBootstrap: undefined })).toThrow();
++    expect(() =>
++      prepareAgentRuntimeAuth({
++        ...input,
++        harnessId: "another-owner",
++        harnessRuntime: "another-owner",
++      }),
++    ).toThrow();
++  });
++});
+diff --git a/src/plugins/provider-model-routes.ts b/src/plugins/provider-model-routes.ts
+index a253c833d244ab4235191adf32b848e384c9754e..43fed6bc6b02f7d3be2c1919e690b8fe012c3167 100644
+--- a/src/plugins/provider-model-routes.ts
++++ b/src/plugins/provider-model-routes.ts
+@@ -26,6 +26,7 @@ import {
+ } from "./provider-policy-surface.js";
+ import {
+   prepareTrustedExternalProviderPolicySurfaces,
++  resolveLoadedProviderModelRouteSurface,
+   resolveProviderPolicySurface,
+ } from "./provider-public-artifacts.js";
+ 
+@@ -136,8 +137,17 @@ export function createProviderModelRoutesResolver(params: {
+     return () => null;
+   }
+   // Use the selected metadata generation; runtime lookups must not discover plugins.
+-  const surface =
++  let surface =
+     params.surface === undefined ? resolveProviderModelPolicySurface(provider) : params.surface;
++  if (params.surface === undefined && !surface) {
++    const metadata = currentProviderModelPolicyMetadata();
++    surface = metadata
++      ? resolveLoadedProviderModelRouteSurface(provider, {
++          manifestRegistry: metadata,
++          config: params.config,
++        })
++      : null;
++  }
+   const resolveModelRoutes = surface?.resolveModelRoutes;
+   if (!resolveModelRoutes) {
+     return () => null;
+diff --git a/src/plugins/provider-public-artifacts.ts b/src/plugins/provider-public-artifacts.ts
+index c199a94cd6f72157bb791a51ef451fa470b2b7ad..37e18f8f8367c3541361fd64400565d61f1c7d17 100644
+--- a/src/plugins/provider-public-artifacts.ts
++++ b/src/plugins/provider-public-artifacts.ts
+@@ -4,11 +4,19 @@ import type { OpenClawConfig } from "../config/types.openclaw.js";
+ import { resolveBundledPluginsDir } from "./bundled-dir.js";
+ import { normalizePluginsConfig } from "./config-state.js";
+ import { shouldRejectHardlinkedPluginFiles } from "./hardlink-policy.js";
+-import { passesManifestOwnerBasePolicy } from "./manifest-owner-policy.js";
++import {
++  hasExplicitManifestOwnerTrust,
++  passesManifestOwnerBasePolicy,
++} from "./manifest-owner-policy.js";
+ import { loadPluginManifestRegistryCore, type PluginManifestRecord } from "./manifest-registry.js";
+ import { hasPluginGenerationSourceCustody } from "./plugin-generation-source-lookup.js";
++import { getPluginInstance } from "./plugin-instance-scope.js";
+ import { getCurrentPluginMetadataSnapshotRuntime } from "./plugin-metadata-snapshot.runtime.js";
+ import { preparePluginModule } from "./plugin-module-loader-cache.js";
++import {
++  hasCompletedPluginRuntimeRegistration,
++  matchesPluginRuntimeArtifactSelection,
++} from "./plugin-runtime-artifact-binding.js";
+ import {
+   getPluginSetupModuleLoader,
+   preparePluginSetupModuleLoader,
+@@ -26,9 +34,12 @@ import {
+   type BundledProviderPolicySurface,
+   type ProviderPolicySurface,
+ } from "./provider-policy-surface.js";
++import { findProviderRuntimeRegistrationInRegistry } from "./provider-registry-selection.js";
+ import { loadValidatedPublicSurfaceModule } from "./public-surface-loader.js";
+ import { resolvePluginRootPublicSurfaceLocation } from "./public-surface-runtime.js";
+ import { resolvePluginRuntimeRecord } from "./runtime-context.js";
++import { getPluginRegistryForContext } from "./runtime/gateway-request-scope.js";
++import { getPluginRuntimeLoadContext } from "./runtime/load-context.js";
+ 
+ export { listProviderPolicyOwners } from "./provider-policy-owners.js";
+ 
+@@ -228,3 +239,70 @@ function prepareProviderPolicySurfaceForOwner(record: PluginManifestRecord): {
+     },
+   };
+ }
++
++/** Resolves routes only from a fully admitted, explicitly allowed third-party owner.
++ * Cold metadata never executes third-party code or grants official provenance.
++ */
++export function resolveLoadedProviderModelRouteSurface(
++  providerId: string,
++  options: { manifestRegistry: ProviderPolicyRegistry; config?: OpenClawConfig },
++): Pick<ProviderPolicySurface, "resolveModelRoutes"> | null {
++  const provider = normalizeProviderId(providerId);
++  const registry = getPluginRegistryForContext();
++  const context = getPluginRuntimeLoadContext(registry ?? undefined);
++  if (!provider || !registry || !context) {
++    return null;
++  }
++  const winner = findProviderRuntimeRegistrationInRegistry({ registry, provider, ownerRefs: [] });
++  if (!winner) {
++    return null;
++  }
++  const normalizedConfig = normalizePluginsConfig((options.config ?? context.config).plugins);
++  const admittedConfig = normalizePluginsConfig(context.config.plugins);
++  for (const record of options.manifestRegistry.plugins) {
++    if (
++      record.id !== winner.pluginId ||
++      record.origin === "bundled" ||
++      record.trustedOfficialInstall === true ||
++      !record.providers.some((id) => normalizeProviderId(id) === provider) ||
++      !passesManifestOwnerBasePolicy({ plugin: record, normalizedConfig }) ||
++      !passesManifestOwnerBasePolicy({ plugin: record, normalizedConfig: admittedConfig }) ||
++      !hasExplicitManifestOwnerTrust({ plugin: record, normalizedConfig: admittedConfig })
++    ) {
++      continue;
++    }
++    const runtime = registry.plugins.find(
++      (candidate) =>
++        candidate.id === record.id &&
++        candidate.origin === record.origin &&
++        candidate.enabled &&
++        hasCompletedPluginRuntimeRegistration(candidate) &&
++        matchesPluginRuntimeArtifactSelection(candidate, record),
++    );
++    if (!runtime || !getPluginInstance(runtime) || winner.pluginId !== runtime.id) {
++      continue;
++    }
++    const location = resolvePluginRootPublicSurfaceLocation({
++      pluginRoot: record.rootDir,
++      pluginId: record.id,
++      entrySource: record.source,
++      artifactBasename: PROVIDER_POLICY_ARTIFACT,
++    });
++    if (!location) {
++      continue;
++    }
++    // The validated loader uses this exact runtime instance's captured code.
++    const surface = extractProviderPolicySurface(
++      loadValidatedPublicSurfaceModule({
++        ...location,
++        pluginId: record.id,
++        origin: record.origin,
++        surfaceLabel: "plugin public surface " + PROVIDER_POLICY_ARTIFACT,
++      }) as Record<string, unknown>,
++    );
++    if (surface?.resolveModelRoutes) {
++      return { resolveModelRoutes: surface.resolveModelRoutes };
++    }
++  }
++  return null;
++}

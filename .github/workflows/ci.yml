@@ -14,7 +14,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: 24.22.0
+          node-version: 24.22.3
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
         with:
           version: 11.24.0
@@ -35,9 +35,9 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: openclaw/openclaw
-          ref: 1b58cb9a1b4f4353e1add63c8506db4d890962e8
+          ref: c690870c055d6fa0c7b421b5e95ed207b2f79704
           path: .host
       - name: Verify content and applicability (not a live host test)
         run: |
           shasum -a 256 -c patches/SHA256SUMS
-          git -C .host apply --check ../patches/openclaw-2026.10.5.patch
+          git -C .host apply --check ../patches/openclaw-2026.12.3.patch

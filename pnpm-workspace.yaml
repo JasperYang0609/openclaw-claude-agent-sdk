@@ -2,3 +2,7 @@
 allowBuilds:
   esbuild: true
   openclaw: false
+# Exact official packages required by the requested host release; no wildcard exemption.
+minimumReleaseAgeExclude:
+  - '@openclaw/ai@2026.12.3'
+  - openclaw@2026.12.3

@@ -114,7 +114,7 @@ if (!process.env.OPENCLAW_PREPARED_SELECTION_TEST_CHILD) {
         assert.equal(original({...prepared,modelId:'claude-opus-4-6'}).supported,false);
         console.log('PASS actual prepared model/auth/selection; 21 fail-closed negative controls retained');
         const { resolveEmbeddedRunModelSetup } = await native('src/agents/embedded-agent-runner/run/model-setup.ts');
-        const { prepareEmbeddedRunRuntime } = await native('src/agents/embedded-agent-runner/run/runtime-preparation.ts');
+        const { prepareEmbeddedRunTransport } = await native('src/agents/embedded-agent-runner/run/runtime-preparation.ts');
         const { prepareSystemAgentRunAdmission } = await native('src/agents/admitted-run-context.ts');
         const snapshot = {
           catalogOwner: undefined, agentId: 'main', agentDir: root, workspaceDir: root,
@@ -137,7 +137,7 @@ if (!process.env.OPENCLAW_PREPARED_SELECTION_TEST_CHILD) {
         const admission=prepareSystemAgentRunAdmission(config,runParams.runId,'main','offline-preparation');
         let runtime;
         try {
-          runtime=await prepareEmbeddedRunRuntime({...input,runParams:{...runParams,preparedRunAdmission:admission},
+          runtime=await prepareEmbeddedRunTransport({...input,runParams:{...runParams,preparedRunAdmission:admission},
             markStartupStage:()=>{},notifyExecutionPhase:()=>{},fallbackConfigured:false});
           const actual=runtime.snapshot();
           assert.equal(actual.agentHarness,harness);
