@@ -27,9 +27,23 @@ project. Not a claim that all features have passed live acceptance.**
 - A version-specific OpenClaw compatibility patch, deterministic unit tests and
   explicit host integration fixtures.
 
+## Easier installation: pinned release entry
+
+A prebuilt **0.1.1** adapter and checksum-pinned one-line entry are prepared for
+[`v0.1.1-openclaw-2026.12.3`](https://github.com/JasperYang0609/openclaw-claude-agent-sdk/releases/tag/v0.1.1-openclaw-2026.12.3).
+Use the published release notes/`INSTALL-ONE-LINER.txt`, not a `latest` script.
+The entry verifies downloads, platform and the exact patched host, then delegates
+to OpenClaw's interactive native plugin installer with `--no-enable`.
+
+**It will stop on stock OpenClaw.** Host installation remains an operator/native
+updater step; there is no automatic host replacement, model/config editing,
+login or restart. Existing enabled plugin policy is preserved, not disabled.
+Follow the [three-stage installation guide](INSTALL.md#prebuilt-release-three-deliberate-stages)
+and keep all native trust/capability prompts. Prebuilt does not mean fully live-accepted.
+
 ## Start with offline tests
 
-Use Node `>=24.16.0 <25` or `>=26.1.0`, and pnpm `11.24.0`.
+Use Node `>=24.16.0 <25` or `>=26.1.0`, pnpm `11.24.0`, and Python 3 for release/archive fixtures.
 
 ```sh
 git clone https://github.com/JasperYang0609/openclaw-claude-agent-sdk.git

@@ -1,5 +1,45 @@
 # Verification scope
 
+## 0.1.1 release-entry verification (offline, not deployment)
+
+The adapter package/manifest move together to **0.1.1**; plugin/host runtime code,
+SDK/native pins and the compatibility patch are unchanged. Existing 515 unit and
+host integration receipts below remain the runtime baseline, not rerun counts.
+
+- New standalone-entry fixtures: **18/18**; public metadata/package cases:
+  **4/4**. Python synthetic-archive fixtures: **5/5**. All pass with Node
+  **24.22.3**, pnpm **11.24.0** and Python 3.
+- Wrong plugin hash, wrong host version, same-version stock host, unsupported
+  platform/Node, missing confirmation/non-TTY, source mutation during the prompt,
+  symlinked/unsafe host paths, malformed manifest, unsafe redirects, HTTP failure
+  and uncertain native result all stop or preserve truthful non-success.
+- An actual harmless fixture child process receives exactly native
+  `plugins install npm-pack:<verified-archive> --no-enable`; no live host CLI
+  executes. Another fixture executes the generated shell one-liner with a fake
+  curl and proves wrong hash blocks code execution while the correct hash passes.
+- The host-manifest reader checks the supplied complete native host package,
+  without extracting or executing it. It finds **18,734** core runtime/public-declaration and selected root files,
+  with real runtime/declaration capability surfaces. The exact inventory is
+  recorded in release.json.
+- Plugin typecheck and production build pass against the real patched host
+  declarations (8.9 seconds combined), with no fake types or runtime changes.
+- Native 0.1.1 archive admission passes: **90 files**, all bytes match; current
+  compatibility/entry checks and the default pre-install source security scan
+  pass with no bypass. Cold catalog positive/negative controls retain zero
+  native SDK/auth loads. Dependency resolution, post-install scan and operator
+  consent remain native live-install gates (not exercised here).
+- Release artifacts bind the source commit and exact host package SHA-256
+  `2310bac06a6c3a82c52cea444dbb5c9cf88404416c01b82b40872251b350b38f`.
+  Build/published checksums belong to the generated release, not the historical
+  0.1.0 archive hash below.
+
+The entry does not establish serving-process identity, native dependency install
+success, activation, account entitlement, live inference or production recovery.
+Those remain the parent/operator's separate deployment and acceptance scope.
+No install, host replacement, config/model/login action, push or release is part
+of these offline fixtures. See [RELEASING.md](RELEASING.md) for build/publication
+inputs and [INSTALL.md](../INSTALL.md) for native updater/installer boundaries.
+
 ## Current OpenClaw 2026.12.3 host-port candidate (not deployed)
 
 Exact host base: `c690870c055d6fa0c7b421b5e95ed207b2f79704`. Validation uses

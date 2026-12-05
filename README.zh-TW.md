@@ -26,9 +26,24 @@ Claude Agent SDK 執行，同時把對話紀錄、工具、權限、核准與最
 - thinking effort、公開摘要、圖片投影、錯誤與取消處理。
 - host patch、離線測試、安裝文件與明確列出的尚未驗收項目。
 
+## 簡化安裝：固定版本入口
+
+預編譯 **0.1.1** 外掛與可驗證一行指令，對應
+[`v0.1.1-openclaw-2026.12.3`](https://github.com/JasperYang0609/openclaw-claude-agent-sdk/releases/tag/v0.1.1-openclaw-2026.12.3)。
+請在該 release 發布後，使用發布說明或 `INSTALL-ONE-LINER.txt` 裡含固定 SHA-256
+的指令；下載驗證後才執行，不使用 `latest` 或 `curl | sh`。
+
+**stock OpenClaw 會停下來，不會被靜默修補。** 先由安裝擁有者透過原生 updater
+準備指定 host；入口再檢查平台、版本、host 程式／公開宣告指紋與外掛雜湊，
+經互動確認交給原生 installer，保留所有信任、權限與安全提示。
+不自動改模型、登入、重啟；`--no-enable` 保留既有啟用政策，並不關閉原已啟用的外掛。
+
+完整步驟與復原界線見 [INSTALL.md](INSTALL.md#prebuilt-release-three-deliberate-stages)。
+預編包不是全面 live 驗收證明，也不是離線依賴全包；依賴仍由原生 installer 取得。
+
 ## 離線測試
 
-使用 Node `>=24.16.0 <25` 或 `>=26.1.0`，以及 pnpm `11.24.0`：
+使用 Node `>=24.16.0 <25` 或 `>=26.1.0`，以及 pnpm `11.24.0`、Python 3（release／archive fixtures）：
 
 ```sh
 git clone https://github.com/JasperYang0609/openclaw-claude-agent-sdk.git

@@ -23,6 +23,11 @@ Upstream: https://github.com/openclaw/openclaw
 
 They are referenced as official dependencies, not vendored in this repository.
 No OAuth tokens, credential stores or modified vendor binaries are distributed.
+The prebuilt adapter tarball also excludes these vendor packages; its declared
+SDK dependencies are resolved by the native OpenClaw installer from their own
+package sources. The separate complete OpenClaw host archive retains upstream
+and dependency notices under its native packaging rules. Publishing either
+artifact does not broaden the vendor permissions described below.
 
 **Publishing this source is not a claim of Anthropic approval.** Anthropic's
 Agent SDK documentation says third-party developers may not offer claude.ai

@@ -64,3 +64,39 @@ dependency scanning, real-account policy/terms, UI approvals, live inference,
 full distribution installation or production recovery. Those remain a separate
 authorized acceptance step. No known scoped P0/P1 remains in the reviewed repair;
 this is not a certification of the complete upstream host or vendor runtime.
+
+## Release-entry / packaging delta (0.1.1)
+
+Baseline remains the reviewed host/adapter controls above. This adds a local,
+operator-invoked distribution wrapper around the same native installer, not a
+new authority or background service. A compromised publisher/reviewed hash or
+same-user machine compromise is outside the wrapper's guarantee; no independent
+release signature is claimed. Web auth/ASVS scope is unchanged.
+
+- **A01/A02/A06:** explicit installed host root, macOS arm64/Node admission,
+  mandatory interactive confirmation and native source/capability/policy prompts.
+  No host-update/replacement mode, force/yes/consent overrides, enable/model/login
+  or service action. Native `--no-enable` preserves authored activation, including
+  an already-enabled entry, and may write normal installation metadata.
+- **A03/A04/A08:** fixed versioned release URL plus reviewed installer SHA before
+  execution; embedded plugin SHA and exact host core fingerprints, not mutable
+  remote manifest trust. HTTPS/CDN allowlist, bounded transfers and no retry.
+  Builder accepts only the parent-reviewed complete host archive SHA, checks
+  actual runtime/declaration surfaces, builds from genuine declarations and packs
+  only allowed adapter files. Private/vendor credential files stay excluded.
+- **A05:** argument arrays, no shell command interpolation for native invocation;
+  path inventory rejects traversal/duplicates, linked core files/directories,
+  unsafe writability and missing files. Host/archive are rechecked after the
+  operator wait. No private host modules are imported by the wrapper.
+- **A09/A10:** no credential/config/model reads or raw download body logging.
+  A failed/unknown native result is not retried or called success; its verified
+  archive remains available because an accepted mutation may still finish.
+  No rollback deletes canonical state. Operator/native recovery owns replacement.
+
+Changed-scope evidence: 18 Node installer fixtures, 4 public package cases and
+5 Python archive fixtures, including wrong-hash bootstrap execution prevention,
+wrong/stock host, unsupported platform, unconfirmed/non-TTY/host-change rejection,
+no host replacement, exact native argv and no retry after uncertain outcome.
+The fixture child is synthetic; native package admission and actual deployment
+must retain their own evidence. Unaffected host tools, auth, quotas and runtime
+security controls are not weakened or reimplemented here.

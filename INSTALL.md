@@ -1,23 +1,132 @@
-# Source, build and installation guide
+# Verified release and source installation guide
 
 ## Release boundary
 
-This is an **experimental source distribution**, not a one-click production
-installer. The current target is exactly OpenClaw **2026.12.3**, public source
+This is an **experimental release candidate**, not a one-click production
+activation. The prebuilt entry below installs only the adapter after its exact
+patched host is already present. It never replaces a working host. The current target is exactly OpenClaw **2026.12.3**, public source
 commit `c690870c055d6fa0c7b421b5e95ed207b2f79704`, plus the included patch.
 A matching version string without those host capabilities is insufficient.
 
-Do not replace a working production Gateway to run these checks. All current
-repair work uses isolated source/builds; installation, restart, login, paid model
-calls and real-account acceptance are separate operator-authorized actions.
+Do not replace a working production Gateway merely to run offline checks.
+Host promotion, plugin installation, restart, login, paid model calls and
+real-account acceptance remain distinct operator-authorized actions.
 See `docs/VERIFICATION.md` for evidence and limits, and
 `THIRD_PARTY_NOTICES.md` before any live account use.
+
+## Prebuilt release: three deliberate stages
+
+Release candidate: [`v0.1.1-openclaw-2026.12.3`](https://github.com/JasperYang0609/openclaw-claude-agent-sdk/releases/tag/v0.1.1-openclaw-2026.12.3).
+Use it only after that exact release and its assets have been published. There
+is no `latest` installer, npm publication, automatic host patch or login flow.
+
+### A. Review the target and prepare the host (operator-owned)
+
+- Live installation requires macOS **Apple Silicon**, Node `>=24.16.0 <25` or
+  `>=26.1.0` (validated: **24.22.3**). The end-user entry needs Node, curl and
+  shasum, not a compiler, pnpm or Python. Check `node --version` in this shell;
+  another Node on PATH may be older than the Gateway's managed Node.
+- Read [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). This release does not
+  establish Anthropic approval, account eligibility or permission to offer
+  third-party subscription login.
+- Identify the actual installation and its service/foreground owner with the
+  native `openclaw gateway status --deep --json`. Retain the previous artifacts
+  and a verified, owner-supported configuration/state backup before promotion.
+  Do not assume the CLI on PATH is the running Gateway.
+- Stock **2026.12.3 is insufficient**. The reviewed host is source commit
+  `29cd8209971f4400a7d7548b9a461e2563b2b75c`, built from the exact upstream plus
+  this repository's patch. Its complete native package is
+  `openclaw-2026.12.3-ansai-claude-29cd820.tgz` (not a root `pnpm pack`).
+
+After downloading that host asset to the current directory, verify its fixed
+SHA-256 before allowing an update:
+
+```sh
+printf '%s  %s\n' 2310bac06a6c3a82c52cea444dbb5c9cf88404416c01b82b40872251b350b38f openclaw-2026.12.3-ansai-claude-29cd820.tgz | shasum -a 256 -c -
+openclaw update --tag "$PWD/openclaw-2026.12.3-ansai-claude-29cd820.tgz" --dry-run
+```
+
+An operator who has reviewed the plan and owns this installation may run the
+same native `update --tag` command **without `--dry-run`**. Preserve its prompts,
+ownership, admission, backup and recovery checks. Do not use raw npm replacement,
+`--yes`, manual live-file patching or stop/restart commands to evade a refusal.
+Dry-run does not stage this explicit artifact or prove configured-plugin
+availability. A foreground/unrecognized service may need its original operator;
+this guide cannot guarantee automatic switching of every service. After an
+update, read back the serving installation/health before proceeding.
+
+### B. Verify and install the adapter (interactive)
+
+The release supplies:
+
+- `ansai-openclaw-claude-native-0.1.1.tgz`: prebuilt adapter, no compiler needed.
+- `install.mjs`: standalone Node entry containing the exact plugin hash and
+  the released host core-file fingerprints.
+- `release.json`, `SHA256SUMS`, and `INSTALL-ONE-LINER.txt`.
+- The separately installed complete host archive above.
+
+Read the **checksum-pinned one-liner in that exact release's notes** (also in
+`INSTALL-ONE-LINER.txt`), replace `/absolute/installed/openclaw` with the actual
+installed package root, and run it in an interactive terminal. It downloads a
+fixed-version `install.mjs` to private temporary storage, checks its embedded
+expected SHA-256 **before executing it**, then verifies the plugin download.
+Never replace it with `curl | sh`, a mutable `latest` URL, or an unreviewed hash.
+GitHub assets can be replaced: the retained expected hash, not the tag spelling,
+is the content pin. Hashes from the same release establish integrity, not an
+independent signature or a substitute for reviewing the publisher.
+
+For an already-downloaded, checksum-verified release, the equivalent entry is:
+
+```sh
+# First check install.mjs against the independently reviewed release-note hash.
+# SHA256SUMS is also useful for checking all downloaded assets together.
+shasum -a 256 -c SHA256SUMS
+node install.mjs --host-root /absolute/installed/openclaw --assets-dir "$PWD" --check-only
+node install.mjs --host-root /absolute/installed/openclaw --assets-dir "$PWD"
+```
+
+`--check-only` executes no host code. The entry checks OS/architecture, Node,
+exact host version/build and all recorded core runtime/public-declaration bytes;
+a stock, altered, symlinked or independently rebuilt host fails closed. This
+file check establishes the reviewed capability implementation is present, not
+that a running Gateway uses it or that a particular account has passed live tests.
+It does not inspect credentials or probe a model. Dependencies remain under the
+native installer and may require network access; this is not an air-gapped bundle.
+
+After explicit operator confirmation, the **only mutating command** is the
+selected host's native equivalent of:
+
+```sh
+openclaw plugins install npm-pack:/verified/private/ansai-openclaw-claude-native-0.1.1.tgz --no-enable
+```
+
+Native source-trust, capability-consent and install-policy prompts are inherited
+unchanged. No `--force`, warning acknowledgement or capability bypass is supplied.
+`--no-enable` preserves authored activation policy: it **does not disable an
+already-enabled plugin**, which the native installer may refresh. New installation
+metadata can be recorded by OpenClaw; this wrapper does not hand-edit config or
+select a model. An existing install can be refused and require a separately
+reviewed native update/replacement; the wrapper does not approve that for you.
+
+### C. Read back; activate and accept separately
+
+Inspect `openclaw plugins inspect ansai-claude-native --runtime` and the native
+install receipt. Configure/enable/login/select models only through the normal,
+separately approved host workflow. The entry never performs those steps, service
+restart or inference. On failure, interruption or a lost response, inspect state
+**before retrying**: an accepted native mutation may still finish. The verified
+archive is retained after any native handoff for readback/recovery. Delete that
+reported private temporary directory only after the operation is settled.
+
+If host fingerprints fail, stop and ask the installation owner/maintainer; do not
+change manifest hashes, forge build identity or weaken the plugin runtime guards.
+For a deliberately different build, use the reviewed source workflow below.
 
 ## 1. Plugin dependencies and offline tests
 
 Prerequisites:
 
-- Git, Node `>=24.16.0 <25` or `>=26.1.0` (repair validation used 24.22.3).
+- Git, Python 3 (release/archive fixtures), Node `>=24.16.0 <25` or `>=26.1.0` (repair validation used 24.22.3).
 - pnpm `11.24.0` for this plugin; the host pins pnpm `12.15.0`.
 - Live native execution only: macOS Apple Silicon and the separately licensed,
   matching native SDK/client. Linux CI verifies offline fixtures only.
@@ -96,8 +205,8 @@ target; fixture admission is not installation approval.
 
 If promotion is approved, build a full host distribution with the host-owned
 `node scripts/package-openclaw-for-docker.mjs --allow-unreleased-changelog
---output-dir <artifact-directory>`, not plain root `pnpm pack`. This task does not
-claim the full distribution/install/live sequence.
+--output-dir <artifact-directory>`, not plain root `pnpm pack`. A complete host archive can be distributed as described above; that artifact
+alone does not establish installation or live acceptance.
 
 In the built plugin checkout, `npm pack --ignore-scripts` produces its archive.
 Use the target host native installer without overriding source, capability or
@@ -126,5 +235,5 @@ exact upstream tree are verified in an isolated Git index. A dirty or committed
 checkout needs its normal reviewed Git workflow instead; never reset unrelated
 work. A future deployment must restore the prior host/plugin through its
 supported installation owner. Do not erase canonical sessions, history, databases
-or credentials as rollback. No live rollback was necessary because no live
-installation changed.
+or credentials as rollback. The offline checks did not change a live installation. Release deployment
+and recovery evidence must be recorded separately by its operator.
