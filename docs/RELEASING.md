@@ -1,4 +1,4 @@
-# Build the 0.1.1 release candidate (maintainers)
+# Build the 0.1.2 release candidate (maintainers)
 
 This is one bounded packaging command, not a deployment service. It never pushes,
 publishes, installs a host/plugin, logs in, edits Gateway config or restarts anything.
@@ -6,7 +6,7 @@ Read [INSTALL.md](../INSTALL.md) and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOT
 
 ## Inputs and checks
 
-- Reviewed, clean Git checkout; package and plugin manifest version **0.1.1**.
+- Reviewed, clean Git checkout; package and plugin manifest version **0.1.2**.
 - Node **24.22.3**, pnpm **11.24.0**, Python 3 and existing locked dependencies.
 - The genuinely built patched host and its complete native-produced package.
 - Host source commit: `29cd8209971f4400a7d7548b9a461e2563b2b75c`.
@@ -42,10 +42,10 @@ The dependency lock and pinned SDK/native guards are unchanged.
 
 ## Outputs and publication gate
 
-Publish all six assets under **v0.1.1-openclaw-2026.12.3** only after validating the
+Publish all six assets under **v0.1.2-openclaw-2026.12.3** only after validating the
 exact final commit/CI and native package admission:
 
-- `ansai-openclaw-claude-native-0.1.1.tgz`
+- `ansai-openclaw-claude-native-0.1.2.tgz`
 - `openclaw-2026.12.3-ansai-claude-29cd820.tgz`
 - `install.mjs`
 - `release.json`

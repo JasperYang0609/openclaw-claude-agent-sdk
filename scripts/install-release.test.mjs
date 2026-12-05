@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
-import { chmod, link, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, copyFile, link, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -26,7 +26,7 @@ async function fixture(t, cli = '// synthetic CLI: never imports OpenClaw or cal
   const plugin = Buffer.from('synthetic archive bytes; no executable dependencies');
   await writeFile(join(assets, PLUGIN_ASSET), plugin);
   const release = {
-    schema: 1, tag: TAG, plugin: { name: PLUGIN_ASSET, version: '0.1.1', bytes: plugin.length, sha256: digest(plugin) },
+    schema: 1, tag: TAG, plugin: { name: PLUGIN_ASSET, version: '0.1.2', bytes: plugin.length, sha256: digest(plugin) },
     host: { name: HOST_ASSET, sha256: HOST_SHA256, version: HOST_VERSION, commit: HOST_COMMIT, patchSha256: PATCH_SHA256, capabilities: CAPABILITIES, files: Object.entries(content).map(([path, bytes]) => [path, digest(bytes), Buffer.byteLength(bytes)]) },
   };
   const options = { hostRoot: host, assetsDir: assets };
@@ -166,7 +166,7 @@ test('published one-liner verifies hash before executing downloaded bytes (offli
   assert.notEqual(wrong.status, 0); await assert.rejects(readFile(marker));
   const correct = spawnSync('/bin/sh', ['-c', bootstrapCommand(digest(bytes))], { env, encoding: 'utf8', timeout: 10000 });
   assert.equal(correct.status, 0, correct.stderr); assert.equal(await readFile(marker, 'utf8'), 'executed');
-  assert.match(bootstrapCommand(digest(bytes)), /releases\/download\/v0\.1\.1-openclaw-2026\.12\.3/);
+  assert.match(bootstrapCommand(digest(bytes)), /releases\/download\/v0\.1\.2-openclaw-2026\.12\.3/);
 });
 
 
@@ -218,4 +218,15 @@ test("unsafe temporary staging ancestor is refused without native execution", as
   try { await assert.rejects(installRelease(f.options, f.release, f.dependencies), /ancestor|custody/i); }
   finally { if (saved === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = saved; }
   assert.equal(f.calls(), 0);
+});
+
+test('real CLI main executes through a symlinked temporary directory', async t => {
+  const f = await fixture(t);
+  await copyFile(new URL('./install-release.mjs', import.meta.url), join(f.root, 'install.mjs'));
+  await symlink(f.root, join(f.root, 'alias'), 'dir');
+  const result = spawnSync(process.execPath, [join(f.root, 'alias/install.mjs'), '--help'], {
+    encoding: 'utf8', timeout: 10000, stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Usage: node install\.mjs/);
 });

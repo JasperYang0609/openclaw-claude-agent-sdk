@@ -16,7 +16,7 @@ See `docs/VERIFICATION.md` for evidence and limits, and
 
 ## Prebuilt release: three deliberate stages
 
-Release candidate: [`v0.1.1-openclaw-2026.12.3`](https://github.com/JasperYang0609/openclaw-claude-agent-sdk/releases/tag/v0.1.1-openclaw-2026.12.3).
+Release candidate: [`v0.1.2-openclaw-2026.12.3`](https://github.com/JasperYang0609/openclaw-claude-agent-sdk/releases/tag/v0.1.2-openclaw-2026.12.3).
 Use it only after that exact release and its assets have been published. There
 is no `latest` installer, npm publication, automatic host patch or login flow.
 
@@ -59,7 +59,7 @@ update, read back the serving installation/health before proceeding.
 
 The release supplies:
 
-- `ansai-openclaw-claude-native-0.1.1.tgz`: prebuilt adapter, no compiler needed.
+- `ansai-openclaw-claude-native-0.1.2.tgz`: prebuilt adapter, no compiler needed.
 - `install.mjs`: standalone Node entry containing the exact plugin hash and
   the released host core-file fingerprints.
 - `release.json`, `SHA256SUMS`, and `INSTALL-ONE-LINER.txt`.
@@ -102,7 +102,7 @@ After explicit operator confirmation, the **only mutating command** is the
 selected host's native equivalent of:
 
 ```sh
-openclaw plugins install npm-pack:/verified/private/ansai-openclaw-claude-native-0.1.1.tgz --no-enable
+openclaw plugins install npm-pack:/verified/private/ansai-openclaw-claude-native-0.1.2.tgz --no-enable
 ```
 
 Native source-trust, capability-consent and install-policy prompts are inherited

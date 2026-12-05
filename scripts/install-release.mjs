@@ -11,12 +11,12 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const EMBEDDED_RELEASE = null; // @release-manifest@
-export const TAG = 'v0.1.1-openclaw-2026.12.3';
+export const TAG = 'v0.1.2-openclaw-2026.12.3';
 export const HOST_VERSION = '2026.12.3';
 export const HOST_COMMIT = '29cd8209971f4400a7d7548b9a461e2563b2b75c';
 export const PATCH_SHA256 = 'dfda468fc5e8c3cad95e8eab9084fbfda14b0d3dd53b316bce60e3e12015eae0';
 export const BASE_URL = 'https://github.com/JasperYang0609/openclaw-claude-agent-sdk/releases/download/' + TAG;
-export const PLUGIN_ASSET = 'ansai-openclaw-claude-native-0.1.1.tgz';
+export const PLUGIN_ASSET = 'ansai-openclaw-claude-native-0.1.2.tgz';
 export const HOST_ASSET = 'openclaw-2026.12.3-ansai-claude-29cd820.tgz';
 export const HOST_SHA256 = '2310bac06a6c3a82c52cea444dbb5c9cf88404416c01b82b40872251b350b38f';
 export const CAPABILITIES = ['prepareTranscript', 'appendAssistantMessage', 'invokeTool', 'readTurnSnapshot', 'readSettledTurnSnapshot', 'supportsConfiguredMcpTools', 'includeConfiguredMcp'];
@@ -28,7 +28,7 @@ const cleanPath = value => typeof value === 'string' && value.length > 0 && !/[\
 
 export function validateRelease(release) {
   if (!release || release.schema !== 1 || release.tag !== TAG || release.plugin?.name !== PLUGIN_ASSET ||
-      release.plugin.version !== '0.1.1' || !/^[a-f0-9]{64}$/.test(release.plugin.sha256) ||
+      release.plugin.version !== '0.1.2' || !/^[a-f0-9]{64}$/.test(release.plugin.sha256) ||
       !Number.isSafeInteger(release.plugin.bytes) || release.plugin.bytes < 1 || release.plugin.bytes > MAX_PLUGIN_BYTES ||
       release.host?.name !== HOST_ASSET || release.host.sha256 !== HOST_SHA256 ||
       release.host.version !== HOST_VERSION || release.host.commit !== HOST_COMMIT || release.host.patchSha256 !== PATCH_SHA256 ||
@@ -155,7 +155,7 @@ export function checkDownloadUrl(value) {
 export async function downloadPlugin(url, fetcher = fetch) {
   for (let redirects = 0; redirects <= 5; redirects++) {
     checkDownloadUrl(url);
-    const response = await fetcher(url, { redirect: 'manual', signal: AbortSignal.timeout(60000), headers: { 'User-Agent': 'ansai-claude-release-installer/0.1.1' } });
+    const response = await fetcher(url, { redirect: 'manual', signal: AbortSignal.timeout(60000), headers: { 'User-Agent': 'ansai-claude-release-installer/0.1.2' } });
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       const location = response.headers.get('location');
       await response.body?.cancel();
@@ -254,7 +254,8 @@ export async function installRelease(options, release, dependencies = {}) {
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+// Node canonicalizes import.meta.url; argv may retain a symlinked macOS tmp path.
+if (process.argv[1] && await realpath(process.argv[1]).catch(() => null) === fileURLToPath(import.meta.url)) {
   try {
     const options = parseArgs(process.argv.slice(2));
     if (options.help) console.log('Usage: node install.mjs --host-root /absolute/installed/openclaw [--check-only] [--assets-dir /downloaded/release]\nRequires macOS arm64, supported Node and the exact released patched host. Host installation is a separate operator/native-updater step.');

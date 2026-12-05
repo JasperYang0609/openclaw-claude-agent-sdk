@@ -29,8 +29,8 @@ project. Not a claim that all features have passed live acceptance.**
 
 ## Easier installation: pinned release entry
 
-A prebuilt **0.1.1** adapter and checksum-pinned one-line entry are prepared for
-[`v0.1.1-openclaw-2026.12.3`](https://github.com/JasperYang0609/openclaw-claude-agent-sdk/releases/tag/v0.1.1-openclaw-2026.12.3).
+A prebuilt **0.1.2** adapter and checksum-pinned one-line entry are prepared for
+[`v0.1.2-openclaw-2026.12.3`](https://github.com/JasperYang0609/openclaw-claude-agent-sdk/releases/tag/v0.1.2-openclaw-2026.12.3).
 Use the published release notes/`INSTALL-ONE-LINER.txt`, not a `latest` script.
 The entry verifies downloads, platform and the exact patched host, then delegates
 to OpenClaw's interactive native plugin installer with `--no-enable`.
