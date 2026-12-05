@@ -97,10 +97,23 @@ export async function buildRelease(options) {
     assert.equal(run('pnpm', ['--version'], { env }).trim(), '11.24.0');
     assert.equal(JSON.parse(readFileSync(join(options.hostRoot, 'package.json'))).version, HOST_VERSION, 'Wrong compiler host version.');
     const packed = packFreshPlugin({ sourceRoot: root, workspace, out: workspace, env }, outDir => {
+      // Compile tracked source in the same package-relative layout, preserving
+      // deterministic source-map paths without copying any existing dist output.
+      const stageRoot = dirname(outDir);
+      const sources = git(['ls-files', '--', '*.ts']).split('\n').filter(path =>
+        (['index.ts', 'provider-discovery.ts', 'provider-policy-api.ts'].includes(path) || path.startsWith('src/')) &&
+        !path.endsWith('.test.ts') && path !== 'src/test-host-context.ts');
+      const stagedSources = sources.map(path => {
+        const target = join(stageRoot, path);
+        assert.ok(lstatSync(join(root, path)).isFile(), 'Tracked source must be a regular file: ' + path);
+        mkdirSync(dirname(target), { recursive: true });
+        copyFileSync(join(root, path), target, constants.COPYFILE_EXCL);
+        return target;
+      });
       const config = join(workspace, 'tsconfig.json');
       writeFileSync(config, JSON.stringify({
-        extends: join(root, 'tsconfig.build.json'),
-        compilerOptions: { baseUrl: root, paths: { 'openclaw/plugin-sdk/*': [join(options.hostRoot, 'dist/plugin-sdk/*.d.ts')] }, outDir },
+        extends: join(root, 'tsconfig.build.json'), files: stagedSources, include: [], exclude: [],
+        compilerOptions: { rootDir: stageRoot, baseUrl: root, paths: { 'openclaw/plugin-sdk/*': [join(options.hostRoot, 'dist/plugin-sdk/*.d.ts')] }, outDir },
       }), { flag: 'wx', mode: 0o600 });
       run(join(root, 'node_modules/.bin/tsc'), ['-p', config], { env, stdio: 'inherit' });
     });
