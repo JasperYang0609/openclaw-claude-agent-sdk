@@ -5,7 +5,7 @@ import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { chmod, lstat, mkdtemp, open, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { isAbsolute, join, resolve } from 'node:path';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { createInterface } from 'node:readline/promises';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -59,11 +59,37 @@ export function checkEnvironment(platform = process.platform, arch = process.arc
   if (!((major === 24 && minor >= 16) || (major === 26 && minor >= 1) || major > 26)) fail('Use Node >=24.16.0 <25 or >=26.1.0 (validated: 24.22.3).');
 }
 
+const trustedOwner = stat => stat.uid === 0 || stat.uid === process.geteuid?.();
+
+// Protect against other local users, not a compromised current user or root.
+async function verifyDirectoryCustody(path, allowStickyLeaf = false) {
+  const leaf = await realpath(path);
+  for (let current = leaf; ; current = dirname(current)) {
+    const stat = await lstat(current);
+    const protectedStickyAncestor = stat.uid === 0 && (stat.mode & 0o1000) && (current !== leaf || allowStickyLeaf);
+    if (!stat.isDirectory() || stat.isSymbolicLink() || !trustedOwner(stat) ||
+        ((stat.mode & 0o022) && !protectedStickyAncestor)) {
+      fail('Unsafe directory custody/ancestor: linked, untrusted owner or group/world writable path.');
+    }
+    if (dirname(current) === current) break;
+  }
+  return leaf;
+}
+
+async function rejectForwarding(root) {
+  for (const marker of [join(root, '.openclaw-launcher'), join(root, '.git')]) {
+    let present = false;
+    try { await lstat(marker); present = true; }
+    catch (error) { if (!['ENOENT', 'ENOTDIR'].includes(error.code)) throw error; }
+    if (present) fail('Forwarding launcher marker or Git metadata found. Select the actual release package root; this installer never bypasses native forwarding.');
+  }
+}
+
 async function regularFile(path, maxBytes) {
   const handle = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
   try {
     const stat = await handle.stat();
-    if (!stat.isFile() || (stat.mode & 0o022) || stat.size > maxBytes) fail('Expected a bounded regular file.');
+    if (!stat.isFile() || stat.nlink !== 1 || !trustedOwner(stat) || (stat.mode & 0o022) || stat.size > maxBytes) fail('Expected a bounded regular file.');
     const bytes = await handle.readFile();
     if (bytes.length !== stat.size || bytes.length > maxBytes) fail('File changed during verification.');
     return bytes;
@@ -73,12 +99,13 @@ async function regularFile(path, maxBytes) {
 export async function verifyHost(hostRoot, release) {
   validateRelease(release);
   if (!cleanPath(hostRoot) || !isAbsolute(hostRoot)) fail('Provide --host-root as an explicit absolute installed OpenClaw package path.');
-  const root = await realpath(hostRoot);
+  const root = await verifyDirectoryCustody(hostRoot);
+  await rejectForwarding(root);
   const checkedDirs = new Set();
   async function directory(path) {
     if (checkedDirs.has(path)) return;
     const stat = await lstat(path);
-    if (!stat.isDirectory() || stat.isSymbolicLink() || (stat.mode & 0o022)) fail('Host directory is linked or group/world writable; ask its installation owner.');
+    if (!stat.isDirectory() || stat.isSymbolicLink() || !trustedOwner(stat) || (stat.mode & 0o022)) fail('Host directory is linked or group/world writable; ask its installation owner.');
     checkedDirs.add(path);
   }
   await directory(root);
@@ -191,10 +218,12 @@ export async function installRelease(options, release, dependencies = {}) {
   log('Selected CLI: ' + join(root, 'openclaw.mjs'));
   log('File verification is not proof that a running Gateway uses this package. The operator and native ownership admission must confirm the target.');
   if (!options.checkOnly && !(dependencies.isTTY ?? (process.stdin.isTTY && process.stdout.isTTY))) fail('Interactive terminal required. No installation without operator and native confirmations.');
-  const stage = await mkdtemp(join(tmpdir(), 'claude-native-release-'));
+  const tempParent = await verifyDirectoryCustody(tmpdir(), true);
+  const stage = await mkdtemp(join(tempParent, 'claude-native-release-'));
   await chmod(stage, 0o700);
   let invoked = false;
   try {
+    await verifyDirectoryCustody(stage);
     const bytes = options.assetsDir
       ? await regularFile(join(resolve(options.assetsDir), PLUGIN_ASSET), MAX_PLUGIN_BYTES)
       : await (dependencies.download ?? downloadPlugin)(BASE_URL + '/' + PLUGIN_ASSET);
@@ -208,6 +237,7 @@ export async function installRelease(options, release, dependencies = {}) {
     if (!await (dependencies.confirm ?? confirmInstall)()) fail('Declined. Nothing was installed.');
     // Recheck after the human wait; do not run a substituted package/archive.
     await verifyHost(root, release);
+    await verifyDirectoryCustody(stage);
     verifyPlugin(await regularFile(archive, MAX_PLUGIN_BYTES), release);
     invoked = true;
     const result = await (dependencies.runNative ?? nativeInstall)(root, archive);

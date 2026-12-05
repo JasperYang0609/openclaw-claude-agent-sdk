@@ -93,10 +93,24 @@ release signature is claimed. Web auth/ASVS scope is unchanged.
   archive remains available because an accepted mutation may still finish.
   No rollback deletes canonical state. Operator/native recovery owns replacement.
 
-Changed-scope evidence: 18 Node installer fixtures, 4 public package cases and
-5 Python archive fixtures, including wrong-hash bootstrap execution prevention,
+Changed-scope evidence: 22 Node installer fixtures, 4 fresh-build/snapshot cases,
+4 public package cases and 9 Python archive fixtures, including wrong-hash bootstrap execution prevention,
 wrong/stock host, unsupported platform, unconfirmed/non-TTY/host-change rejection,
 no host replacement, exact native argv and no retry after uncertain outcome.
 The fixture child is synthetic; native package admission and actual deployment
 must retain their own evidence. Unaffected host tools, auth, quotas and runtime
 security controls are not weakened or reimplemented here.
+
+Release-entry review follow-up: the first installer review identified an
+unfingerprinted native launcher forwarding marker and replaceable ancestor paths.
+The entry now rejects forwarding/Git metadata, checks current-user/root ownership
+and directory custody through the canonical ancestor chain (root-owned sticky
+temporary ancestors only), and rejects multiply-linked files. It repeats these
+checks after confirmation, including the retained private archive. Four new
+regressions first failed on the original entry and pass after the fix. These
+controls do not defend against a compromised current user or root.
+
+Two packaging findings are closed by private fresh compiler output (old dist
+remains untouched) and a private host snapshot whose exact bytes are hashed and
+parsed together. Negative fixtures cover stale private-file exclusion, compiler
+failure preservation, wrong digests and A/B/A pathname swaps.

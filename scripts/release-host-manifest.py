@@ -1,22 +1,34 @@
 #!/usr/bin/env python3
 """Read (never extract/execute) the exact host archive's core file inventory."""
 import hashlib
+import io
 import json
 import re
 import sys
 import tarfile
 
+HOST_SHA256 = "2310bac06a6c3a82c52cea444dbb5c9cf88404416c01b82b40872251b350b38f"
+MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
+
 CAPABILITIES = ["prepareTranscript", "appendAssistantMessage", "invokeTool", "readTurnSnapshot", "readSettledTurnSnapshot", "supportsConfiguredMcpTools", "includeConfiguredMcp"]
 
 
-def manifest(archive):
+def manifest(archive, expected_sha256=HOST_SHA256):
+    # Hash and parse the same captured bytes, not separately reopened pathnames.
+    # A pathname swap after capture cannot substitute the inventory's source.
+    with open(archive, "rb") as stream:
+        content = stream.read(MAX_ARCHIVE_BYTES + 1)
+    if len(content) > MAX_ARCHIVE_BYTES:
+        raise ValueError("Oversized host archive")
+    if hashlib.sha256(content).hexdigest() != expected_sha256:
+        raise ValueError("Wrong host archive digest")
     files = []
     seen = set()
     runtime = set()
     declarations = set()
     metadata = {}
     total = 0
-    with tarfile.open(archive, "r:gz") as tar:
+    with tarfile.open(fileobj=io.BytesIO(content), mode="r:gz") as tar:
         for member in tar:
             if member.name in ("package", "package/") and member.isdir():
                 continue

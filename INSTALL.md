@@ -87,7 +87,12 @@ node install.mjs --host-root /absolute/installed/openclaw --assets-dir "$PWD"
 
 `--check-only` executes no host code. The entry checks OS/architecture, Node,
 exact host version/build and all recorded core runtime/public-declaration bytes;
-a stock, altered, symlinked or independently rebuilt host fails closed. This
+a stock, altered or independently rebuilt host fails closed. Core symlinks,
+hardlinks, untrusted owners and replaceable group/world-writable ancestors are
+rejected (root-owned sticky temporary ancestors are allowed). A forwarding
+marker or Git checkout is rejected: select the actual installed release package
+root, not a launcher frontend. Do not remove markers or change permissions just
+to bypass a refusal. Canonical root aliases are resolved before verification. This
 file check establishes the reviewed capability implementation is present, not
 that a running Gateway uses it or that a particular account has passed live tests.
 It does not inspect credentials or probe a model. Dependencies remain under the

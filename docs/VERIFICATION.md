@@ -179,3 +179,21 @@ GitHub Actions separately reports portable unit tests and pinned patch
 application for the exact pushed commit. Check the current workflow result; this
 file is not a substitute for a green remote run. CI is not a production-readiness
 badge. See `COMPATIBILITY.md` for the remaining functional limits.
+
+## Final 0.1.1 packaging follow-up
+
+- Full portable gate: 515 adapter runtime tests, 30 Node release/package tests
+  and 9 Python archive tests pass; real patched-host public typecheck passes.
+- Independent release review found one launcher-forwarding P1 and three packaging/
+  filesystem P2s. Follow-up rejects forwarding/Git roots, checks trusted ancestor
+  custody and hardlinks, compiles only into fresh private staging, and hashes/
+  parses/publishes a single private host snapshot. Regression details are in the
+  security delta. No live admission guard is bypassed.
+- The actual 18,734-file relocated host core passes the hardened read-only entry;
+  adding a forwarding marker or selecting the unmodified stock host rejects.
+- Native host candidate validation passed, but local service-owner reconciliation
+  refused activation. The prior host remains serving. No real-account inference,
+  successful production promotion or exercised production rollback is claimed.
+- Public assets must be rebuilt from the final clean commit, then pass native
+  archive admission and fixed-URL download verification before publication is
+  considered complete. A GitHub prerelease is not production acceptance.

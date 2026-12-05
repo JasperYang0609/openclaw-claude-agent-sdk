@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createHash } from 'node:crypto';
-import { chmod, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
+import { chmod, link, mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -179,4 +179,43 @@ test('additional unverified runtime or root JS cannot piggyback on the pinned ho
     assert.equal(f.calls(), 0);
     await rm(path);
   }
+});
+
+test("forwarding selectors cannot redirect the verified host", async t => {
+  const f = await fixture(t);
+  for (const relative of [".openclaw-launcher", ".git/openclaw-launcher"]) {
+    const selector = join(f.host, relative);
+    await mkdir(dirname(selector), { recursive: true });
+    await writeFile(selector, join(f.root, "unverified-launcher.mjs"));
+    await assert.rejects(installRelease(f.options, f.release, f.dependencies), /forwarding|launcher marker/i);
+    assert.equal(f.calls(), 0);
+    await rm(selector);
+  }
+});
+
+test("unsafe replaceable ancestors and multiply-linked core files refuse execution", async t => {
+  const f = await fixture(t);
+  await chmod(f.root, 0o777);
+  await assert.rejects(installRelease(f.options, f.release, f.dependencies), /ancestor|custody/i);
+  await chmod(f.root, 0o700);
+  await link(join(f.host, "openclaw.mjs"), join(f.root, "entry-hardlink"));
+  await assert.rejects(installRelease(f.options, f.release, f.dependencies), /regular file|hard.link/i);
+  assert.equal(f.calls(), 0);
+});
+
+test("forwarding selector inserted during confirmation is rejected", async t => {
+  const f = await fixture(t);
+  await assert.rejects(installRelease(f.options, f.release, { ...f.dependencies, confirm: async () => {
+    await writeFile(join(f.host, ".openclaw-launcher"), join(f.root, "other.mjs")); return true;
+  } }), /forwarding|launcher marker/i);
+  assert.equal(f.calls(), 0);
+});
+
+test("unsafe temporary staging ancestor is refused without native execution", async t => {
+  const f = await fixture(t); const parent = join(f.root, "unsafe-tmp");
+  await mkdir(parent, { mode: 0o777 }); await chmod(parent, 0o777);
+  const saved = process.env.TMPDIR; process.env.TMPDIR = parent;
+  try { await assert.rejects(installRelease(f.options, f.release, f.dependencies), /ancestor|custody/i); }
+  finally { if (saved === undefined) delete process.env.TMPDIR; else process.env.TMPDIR = saved; }
+  assert.equal(f.calls(), 0);
 });

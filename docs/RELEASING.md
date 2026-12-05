@@ -26,14 +26,18 @@ node scripts/build-release.mjs \
 ```
 
 The output directory must not already exist and should be outside the checkout.
-The builder verifies the host archive hash **before parsing it**; Python tarfile
-reads bounded regular core entries without extracting/executing them. It checks
+The builder makes a private snapshot and verifies its fixed hash **before parsing
+it**; Python hashes and parses the same captured bytes. The same verified snapshot
+is published, so swapping the input pathname cannot substitute its inventory.
+Python tarfile reads bounded regular core entries without extracting/executing them. It checks
 exact host/build identity and that all seven required canonical-turn/configured-MCP
 surface names exist in both runtime and real declarations. Those presence checks
 are not semantic certification: the pinned host's integration evidence is in
 [VERIFICATION.md](VERIFICATION.md). The builder checks the supplied compiler
-declarations against the package, rebuilds plugin dist with its existing native
-build check, then runs `npm pack --ignore-scripts` and enforces the archive policy.
+declarations against the package, compiles to a new private staging directory,
+then runs `npm pack --ignore-scripts` there and enforces the archive policy.
+Existing source-checkout `dist` is never copied, moved or deleted; ignored/stale
+private files cannot enter a release through old compiler output.
 The dependency lock and pinned SDK/native guards are unchanged.
 
 ## Outputs and publication gate
