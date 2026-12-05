@@ -22,7 +22,7 @@ function fixture(t) {
   writeFileSync(join(options.sourceRoot, '.gitignore'), 'dist/\n.env\n');
   writeFileSync(join(options.sourceRoot, '.env'), 'SYNTHETIC_PRIVATE=not-for-publication');
   writeFileSync(join(options.sourceRoot, 'package.json'), JSON.stringify({
-    name: '@ansai/openclaw-claude-native', version: '0.1.1', private: true,
+    name: '@ansai/openclaw-claude-native', version: '0.1.2', private: true,
     type: 'module', files: ['dist', 'README.md'], main: 'dist/index.js',
   }));
   writeFileSync(join(options.sourceRoot, 'README.md'), 'Synthetic packaging fixture.');

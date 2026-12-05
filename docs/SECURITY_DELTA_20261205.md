@@ -114,3 +114,14 @@ Two packaging findings are closed by private fresh compiler output (old dist
 remains untouched) and a private host snapshot whose exact bytes are hashed and
 parsed together. Negative fixtures cover stale private-file exclusion, compiler
 failure preservation, wrong digests and A/B/A pathname swaps.
+
+## 0.1.2 public-bootstrap correction
+
+The 0.1.1 public-download smoke caught a real macOS temporary-directory alias
+issue: Node canonicalized the module URL but the entry guard compared a lexical
+argv path, silently skipping the CLI. That release was withdrawn to draft, not
+replaced under its old tag/hash. Version 0.1.2 canonicalizes argv before the main
+comparison. A real Node child through a symlinked directory first reproduced the
+failure; the regression now requires the actual CLI help output. Existing host,
+consent, provenance and native-installer guards are unchanged. A correct checksum
+or exit zero alone is never accepted as evidence that the bootstrap ran.
