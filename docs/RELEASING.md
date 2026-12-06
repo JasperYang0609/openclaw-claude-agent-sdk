@@ -1,4 +1,4 @@
-# Build the 0.1.2 release candidate (maintainers)
+# Build the 0.1.3 release candidate (maintainers)
 
 This is one bounded packaging command, not a deployment service. It never pushes,
 publishes, installs a host/plugin, logs in, edits Gateway config or restarts anything.
@@ -6,12 +6,12 @@ Read [INSTALL.md](../INSTALL.md) and [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOT
 
 ## Inputs and checks
 
-- Reviewed, clean Git checkout; package and plugin manifest version **0.1.2**.
+- Reviewed, clean Git checkout; package and plugin manifest version **0.1.3**.
 - Node **24.22.3**, pnpm **11.24.0**, Python 3 and existing locked dependencies.
 - The genuinely built patched host and its complete native-produced package.
-- Host source commit: `29cd8209971f4400a7d7548b9a461e2563b2b75c`.
-- Host archive: `openclaw-2026.12.3-ansai-claude-29cd820.tgz`.
-- Host SHA-256: `2310bac06a6c3a82c52cea444dbb5c9cf88404416c01b82b40872251b350b38f`.
+- Host source commit: `f08985f59b346c33662ba9ee6bcdb5eb68d41b0e`.
+- Host archive: `openclaw-2026.12.3-ansai-claude-f08985f.tgz`.
+- Host SHA-256: `30886ec3f733b445f6eeb7a3e728cda377d93170ff6ed32d3918e320b60f1f3e`.
 - Parent/operator owns host-package licensing, native package validation,
   promotion, GitHub push/release, CI and live acceptance. Packaging is not consent.
 
@@ -20,7 +20,7 @@ Run the changed-scope offline checks, commit the reviewed source, then build:
 ```sh
 pnpm test:release
 node scripts/build-release.mjs \
-  --host-archive /absolute/artifacts/openclaw-2026.12.3-ansai-claude-29cd820.tgz \
+  --host-archive /absolute/artifacts/openclaw-2026.12.3-ansai-claude-f08985f.tgz \
   --host-root /absolute/built/patched-openclaw \
   --out /absolute/artifacts/new-release-directory
 ```
@@ -42,11 +42,11 @@ The dependency lock and pinned SDK/native guards are unchanged.
 
 ## Outputs and publication gate
 
-Publish all six assets under **v0.1.2-openclaw-2026.12.3** only after validating the
+Publish all six assets under **v0.1.3-openclaw-2026.12.3** only after validating the
 exact final commit/CI and native package admission:
 
-- `ansai-openclaw-claude-native-0.1.2.tgz`
-- `openclaw-2026.12.3-ansai-claude-29cd820.tgz`
+- `ansai-openclaw-claude-native-0.1.3.tgz`
+- `openclaw-2026.12.3-ansai-claude-f08985f.tgz`
 - `install.mjs`
 - `release.json`
 - `INSTALL-ONE-LINER.txt`

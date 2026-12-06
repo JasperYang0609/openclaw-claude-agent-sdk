@@ -125,3 +125,49 @@ comparison. A real Node child through a symlinked directory first reproduced the
 failure; the regression now requires the actual CLI help output. Existing host,
 consent, provenance and native-installer guards are unchanged. A correct checksum
 or exit zero alone is never accepted as evidence that the bootstrap ran.
+
+
+## 0.1.3 authored-route compatibility delta (2026-12-06)
+
+The unchanged baseline above applies. Scope is A01/A02/A07/A08/A10: exact
+canonical endpoint presence, credential intent, final prepared route authority,
+and the default canonical-history adapter. No dependency, account, consent,
+network, privacy, cost, tool or native-executable policy changes are included.
+
+- An authored endpoint is accepted only for the exact API and reserved .invalid
+  URL with known provenance. Unknown/missing facts and all transport overrides
+  still reject; provider/model/observed-route policy checks remain unchanged.
+- Static catalog no longer authors apiKey/auth. The non-secret synthetic auth
+  marker remains a routing fact, never a credential. Existing installs require
+  official removal of only the two old authored fields; no direct JSON edits.
+- Host native bootstrap adds only a metadata-only, explicitly matching runtime,
+  single subscription route with no pre-filter credential/order intent. Expired,
+  missing and unavailable declared profiles cannot disappear into native login;
+  valid profiles retain their source and cooldown/order/required-pin checks.
+- Final prepared API/baseURL remain authoritative even when absent. Authored
+  metadata cannot repair an incomplete final route after preparation.
+- The adapter accepts only the host's default pass-through legacy context
+  engine with canonical transcript capabilities. Custom/unknown engines or
+  incomplete host history/settlement support still reject before SDK dispatch.
+  No isolated completion, compaction or side-question capability is added.
+
+Evidence: expired-profile product RED followed by focused GREEN; 134 host tests
+including auth/route consumers and prompt-prefix stability; 517 plugin tests plus two focused recovery cases;
+31 release-entry tests and 9 archive-reader tests; plugin strict typecheck and
+host focused format/lint/typecheck. Real outer entry runs actual acquisition,
+model setup, auth and final selection, persisting the current input through the native recorder before reaching one
+denied transport SDK preflight, separately attributed from the denied catalog
+probe in isolated state. Raw SDK errors remain sanitized; a test-only I/O
+receipt proves the boundary. No diagnostic transport instrumentation ships.
+
+Independent read-only review covered auth intent, route authority and context
+ownership. Offline proof does not establish live inference, nonce recall or
+chain repair. Those remain mandatory before any live-proven claim. Keep prior
+0.1.2 and host artifacts; rollback uses native owners without deleting sessions.
+
+The additional recovery acceptance fixture feeds SDK-shaped 500 and
+previous_message_id failures through the actual transport consumer. It requires
+no automatic replay, no failed assistant persistence, a fresh native session on
+the next explicitly requested turn, and re-projection of retained canonical
+nonce/history. This is controlled offline fault injection, not a claim that a
+live vendor error was induced or observed. No test injection mode is shipped.

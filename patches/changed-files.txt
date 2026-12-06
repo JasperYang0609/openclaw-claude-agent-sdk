@@ -1,4 +1,5 @@
 docs/plugins/sdk-agent-harness/sessions-and-results.md
+src/agents/auth-profiles/order.ts
 src/agents/embedded-agent-runner/run/incomplete-turn-classification.ts
 src/agents/embedded-agent-runner/run/incomplete-turn-resolution.test.ts
 src/agents/embedded-agent-runner/run/incomplete-turn-resolution.ts
@@ -21,7 +22,10 @@ src/agents/harness/selection-decision.ts
 src/agents/harness/selection.revocation.cases.ts
 src/agents/harness/selection.test.ts
 src/agents/harness/selection.ts
+src/agents/harness/support.ts
+src/agents/provider-model-route-auth.ts
 src/agents/runtime-plan/auth.ts
+src/agents/runtime-plan/prepare-auth.test.ts
 src/agents/runtime-plan/prepare-auth.ts
 src/plugin-sdk/agent-harness-runtime.ts
 src/plugins/plugin-instance-module-loader.ts

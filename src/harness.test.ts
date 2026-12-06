@@ -123,6 +123,50 @@ describe("createClaudeNativeHarness", () => {
     ).toEqual({ supported: false, reason: "Claude native provider transport was modified" });
   });
 
+  it("accepts only exact canonical endpoints, including explicitly authored setup metadata", () => {
+    const harness = createClaudeNativeHarness({ env: {} });
+    const context = {
+      provider: CLAUDE_NATIVE_PROVIDER_ID,
+      modelId: "claude-sonnet-4-6",
+      requestedRuntime: CLAUDE_NATIVE_HARNESS_ID,
+      providerOwnerStatus: "owned" as const,
+      providerOwnerPluginIds: [CLAUDE_NATIVE_PLUGIN_ID],
+      modelProvider: {
+        api: CLAUDE_NATIVE_MODEL_API,
+        baseUrl: CLAUDE_NATIVE_BASE_URL,
+        requestTransportOverrides: "none" as const,
+        endpointOverrides: "present" as const,
+        preparedAuth: { source: "harness" as const, requirement: "subscription" as const },
+        runtimePolicy: { compatibleIds: [CLAUDE_NATIVE_HARNESS_ID] },
+      },
+    };
+    expect(harness.supports(context).supported).toBe(true);
+    expect(harness.supports({ ...context, modelProvider: {
+      ...context.modelProvider, endpointOverrides: "none",
+    } }).supported).toBe(true);
+    for (const key of ["api", "baseUrl", "endpointOverrides", "preparedAuth", "runtimePolicy"] as const) {
+      const incomplete: NonNullable<Parameters<typeof harness.supports>[0]["modelProvider"]> = { ...context.modelProvider };
+      delete incomplete[key];
+      expect(harness.supports({ ...context, modelProvider: incomplete }).supported).toBe(false);
+    }
+    for (const patch of [
+      { api: "openai-responses" },
+      { baseUrl: "https://api.anthropic.com" },
+      { baseUrl: "https://claude-native.invalid/" },
+      { baseUrl: "https://claude-native.invalid.attacker.example" },
+      { requestTransportOverrides: "present" as const },
+      { preparedAuth: { source: "profile" as const, requirement: "subscription" as const } },
+      { preparedAuth: { source: "harness" as const, requirement: "api-key" as const } },
+      { runtimePolicy: { compatibleIds: [] } },
+      { request: { auth: { mode: "none" } } }, { request: { proxy: {} } },
+      { request: { tls: {} } }, { request: { allowPrivateNetwork: false } },
+    ]) {
+      expect(harness.supports({ ...context, modelProvider: {
+        ...context.modelProvider, ...patch,
+      } }).supported).toBe(false);
+    }
+  });
+
   it("fails closed before dispatch when live transport is not wired", async () => {
     const harness = createClaudeNativeHarness({ env: {} });
     await expect(harness.runAttempt(makeParams())).rejects.toEqual(

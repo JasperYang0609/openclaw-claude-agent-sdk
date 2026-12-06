@@ -1,5 +1,5 @@
 diff --git a/docs/plugins/sdk-agent-harness/sessions-and-results.md b/docs/plugins/sdk-agent-harness/sessions-and-results.md
-index 0d784a572b385751659353f10b935edb9bce5770..0ac2ed9a7a662bb748de52579dbc50e8ff91fbb4 100644
+index 0d784a572b3..0ac2ed9a7a6 100644
 --- a/docs/plugins/sdk-agent-harness/sessions-and-results.md
 +++ b/docs/plugins/sdk-agent-harness/sessions-and-results.md
 @@ -125,6 +125,30 @@ Pass the native binding's current-authority assertion and cancellation signal.
@@ -63,8 +63,42 @@ index 0d784a572b385751659353f10b935edb9bce5770..0ac2ed9a7a662bb748de52579dbc50e8
 +Invalid copy uses existing host text. Cancellation, timeouts, delivered replies
 +and side-effect warnings retain precedence. Presentation never authorizes retry,
 +profile rotation, fallback or execution.
+diff --git a/src/agents/auth-profiles/order.ts b/src/agents/auth-profiles/order.ts
+index a1877b3537c..9951616e568 100644
+--- a/src/agents/auth-profiles/order.ts
++++ b/src/agents/auth-profiles/order.ts
+@@ -71,6 +71,29 @@ export function isStoredCredentialCompatibleWithAuthProvider(params: {
+   return prepareProviderCompatibility(params).matchesStoredProvider(params.credential.provider);
+ }
+ 
++/** Declared profiles/order remain account intent even after eligibility filtering. */
++export function hasDeclaredAuthProfileSelection(params: {
++  cfg?: OpenClawConfig;
++  authAliasLookupParams?: ProviderAuthAliasLookupParams;
++  store?: AuthProfileStore;
++  provider: string;
++}): boolean {
++  const { providerAuthKey, matchesStoredProvider } = prepareProviderCompatibility(params);
++  const { order } = resolveExplicitAuthOrderSelection({
++    storeOrder: params.store?.order,
++    configuredOrder: params.cfg?.auth?.order,
++    providerKey: normalizeProviderId(params.provider),
++    providerAuthKey,
++  });
++  return (
++    order !== undefined ||
++    [
++      ...Object.values(params.cfg?.auth?.profiles ?? {}),
++      ...Object.values(params.store?.profiles ?? {}),
++    ].some((credential) => matchesStoredProvider(credential.provider))
++  );
++}
++
+ /** Returns true when config declares an aws-sdk auth profile for a provider. */
+ export function isConfiguredAwsSdkAuthProfileForProvider(params: {
+   cfg?: OpenClawConfig;
 diff --git a/src/agents/embedded-agent-runner/run/incomplete-turn-classification.ts b/src/agents/embedded-agent-runner/run/incomplete-turn-classification.ts
-index f5ab820aaa0b556d7a44cf04f7e99b3c7242ed97..ec9568fbda696ac671f7eb9752d993679f623296 100644
+index f5ab820aaa0..ec9568fbda6 100644
 --- a/src/agents/embedded-agent-runner/run/incomplete-turn-classification.ts
 +++ b/src/agents/embedded-agent-runner/run/incomplete-turn-classification.ts
 @@ -51,6 +51,7 @@ export type IncompleteTurnAttempt = Pick<
@@ -76,7 +110,7 @@ index f5ab820aaa0b556d7a44cf04f7e99b3c7242ed97..ec9568fbda696ac671f7eb9752d99367
  > &
    Partial<Pick<EmbeddedRunAttemptResult, "acceptedSessionSpawns">> & {
 diff --git a/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.test.ts b/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.test.ts
-index c5c87c4a19dd33618b3d5eed4e20acdb43efbdb8..60c87da7869e1f899ea6efa64b7a3ca8b33584b6 100644
+index c5c87c4a19d..60c87da7869 100644
 --- a/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.test.ts
 +++ b/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.test.ts
 @@ -164,3 +164,70 @@ describe("tool-authored source replies", () => {
@@ -151,7 +185,7 @@ index c5c87c4a19dd33618b3d5eed4e20acdb43efbdb8..60c87da7869e1f899ea6efa64b7a3ca8
 +  });
 +});
 diff --git a/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.ts b/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.ts
-index 01692858bd8cffff94c3d5d415b96a986bb88f76..70a2d5c887d23fbbbf1acf98f8a3ca1790e96a9e 100644
+index 01692858bd8..70a2d5c887d 100644
 --- a/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.ts
 +++ b/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.ts
 @@ -1,5 +1,6 @@
@@ -210,7 +244,7 @@ index 01692858bd8cffff94c3d5d415b96a986bb88f76..70a2d5c887d23fbbbf1acf98f8a3ca17
      (failureFacts
        ? (failureFacts.requestFailureText ??
 diff --git a/src/agents/embedded-agent-runner/run/model-setup.ts b/src/agents/embedded-agent-runner/run/model-setup.ts
-index b56ccacdb65c7ea667d579c92479bb3b998ed4d5..83eb761dd326f9f3911f56f209241f4aeb6f72fd 100644
+index b56ccacdb65..83eb761dd32 100644
 --- a/src/agents/embedded-agent-runner/run/model-setup.ts
 +++ b/src/agents/embedded-agent-runner/run/model-setup.ts
 @@ -34,7 +34,7 @@ import {
@@ -232,7 +266,7 @@ index b56ccacdb65c7ea667d579c92479bb3b998ed4d5..83eb761dd326f9f3911f56f209241f4a
            modelId,
            ...(requestStreamTransportOverrides
 diff --git a/src/agents/embedded-agent-runner/run/runtime-preparation.ts b/src/agents/embedded-agent-runner/run/runtime-preparation.ts
-index 2f81463d7dbfcf24a7a3b70d6450513716b220cb..939a08068a33684cf9def15bfcb403e9df61c028 100644
+index 2f81463d7db..939a08068a3 100644
 --- a/src/agents/embedded-agent-runner/run/runtime-preparation.ts
 +++ b/src/agents/embedded-agent-runner/run/runtime-preparation.ts
 @@ -131,7 +131,7 @@ export async function prepareEmbeddedRunTransport(input: {
@@ -253,7 +287,7 @@ index 2f81463d7dbfcf24a7a3b70d6450513716b220cb..939a08068a33684cf9def15bfcb403e9
    const preparedAuthPlan = await prepareEmbeddedRunAuthPlan({
      assertCurrent: input.assertCurrent,
 diff --git a/src/agents/embedded-agent-runner/run/types.ts b/src/agents/embedded-agent-runner/run/types.ts
-index b49db3fcbfb9ccbe7b88574fe677b3d0d21662f0..2d1f43a13d22fdd343b171b003f0883d40461c05 100644
+index b49db3fcbfb..2d1f43a13d2 100644
 --- a/src/agents/embedded-agent-runner/run/types.ts
 +++ b/src/agents/embedded-agent-runner/run/types.ts
 @@ -308,6 +308,11 @@ export type EmbeddedRunAttemptParams = EmbeddedRunAttemptBase & {
@@ -278,7 +312,7 @@ index b49db3fcbfb9ccbe7b88574fe677b3d0d21662f0..2d1f43a13d22fdd343b171b003f0883d
    promptCache?: ContextEnginePromptCacheInfo;
    contextBudgetStatus?: SessionContextBudgetStatus;
 diff --git a/src/agents/harness/availability.ts b/src/agents/harness/availability.ts
-index f9d73f2375c2c8ce53d669fef126610a544ebca7..40d71716a5030e49fe255d63e24341e8a6b34c54 100644
+index f9d73f2375c..40d71716a50 100644
 --- a/src/agents/harness/availability.ts
 +++ b/src/agents/harness/availability.ts
 @@ -12,6 +12,8 @@ type AgentHarnessAvailabilityParams = Parameters<typeof resolveAgentHarnessPolic
@@ -301,7 +335,7 @@ index f9d73f2375c2c8ce53d669fef126610a544ebca7..40d71716a5030e49fe255d63e24341e8
    if (params.provider === undefined) {
      return { kind: "available", policy };
 diff --git a/src/agents/harness/host-bound-tool.ts b/src/agents/harness/host-bound-tool.ts
-index d5edf21b59b0bf6301ca88e1cbe09ec1513c0ed8..c8957398434be08ebcc3161cc03bb40acebb3e8d 100644
+index d5edf21b59b..c8957398434 100644
 --- a/src/agents/harness/host-bound-tool.ts
 +++ b/src/agents/harness/host-bound-tool.ts
 @@ -15,6 +15,7 @@ import type { AnyAgentTool } from "../tools/common.js";
@@ -321,7 +355,7 @@ index d5edf21b59b0bf6301ca88e1cbe09ec1513c0ed8..c8957398434be08ebcc3161cc03bb40a
      .map((tool) =>
        gateBoundTool(
 diff --git a/src/agents/harness/host-capability-types.ts b/src/agents/harness/host-capability-types.ts
-index 1c676d7822c24ddb61768090844c30dd14629362..3ab6a4503658be28836552c4237b478a4ebe93ca 100644
+index 1c676d7822c..3ab6a450365 100644
 --- a/src/agents/harness/host-capability-types.ts
 +++ b/src/agents/harness/host-capability-types.ts
 @@ -200,10 +200,40 @@ export type AgentHarnessHostCapabilities = Readonly<{
@@ -391,7 +425,7 @@ index 1c676d7822c24ddb61768090844c30dd14629362..3ab6a4503658be28836552c4237b478a
 +  | "successfulCronAdds"
 +>;
 diff --git a/src/agents/harness/host-capability.ts b/src/agents/harness/host-capability.ts
-index 6c7cea2052c51b39fc5d5895f171b3c72080b806..4c4271adfe0695d50fe295842853145060d77e28 100644
+index 6c7cea2052c..4c4271adfe0 100644
 --- a/src/agents/harness/host-capability.ts
 +++ b/src/agents/harness/host-capability.ts
 @@ -20,13 +20,13 @@ import { bindUserTurnTranscriptAnnotation } from "../../sessions/user-turn-trans
@@ -654,7 +688,7 @@ index 6c7cea2052c51b39fc5d5895f171b3c72080b806..4c4271adfe0695d50fe2958428531450
  }
 diff --git a/src/agents/harness/host-configured-mcp.test.ts b/src/agents/harness/host-configured-mcp.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..1b91fa3caaaa2d71ffec98800d74158ecc486fc1
+index 00000000000..1b91fa3caaa
 --- /dev/null
 +++ b/src/agents/harness/host-configured-mcp.test.ts
 @@ -0,0 +1,772 @@
@@ -1432,7 +1466,7 @@ index 0000000000000000000000000000000000000000..1b91fa3caaaa2d71ffec98800d74158e
 +});
 diff --git a/src/agents/harness/host-configured-mcp.ts b/src/agents/harness/host-configured-mcp.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a195d2b94b9185ced9ad218a8fee3aa784a39ea2
+index 00000000000..a195d2b94b9
 --- /dev/null
 +++ b/src/agents/harness/host-configured-mcp.ts
 @@ -0,0 +1,274 @@
@@ -1711,7 +1745,7 @@ index 0000000000000000000000000000000000000000..a195d2b94b9185ced9ad218a8fee3aa7
 +  };
 +}
 diff --git a/src/agents/harness/host-skills.ts b/src/agents/harness/host-skills.ts
-index 613104e9ff4b891028804ccac79bc5919b0f7a8c..3217f432586a6dbe8bce7206f83151745de58ea5 100644
+index 613104e9ff4..3217f432586 100644
 --- a/src/agents/harness/host-skills.ts
 +++ b/src/agents/harness/host-skills.ts
 @@ -6,14 +6,80 @@ import {
@@ -1797,7 +1831,7 @@ index 613104e9ff4b891028804ccac79bc5919b0f7a8c..3217f432586a6dbe8bce7206f8315174
    selections: readonly SkillLibrarySelection[],
 diff --git a/src/agents/harness/host-tool-settlement.ts b/src/agents/harness/host-tool-settlement.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6ae891a780a74a3953a2696dac575573bbf581ee
+index 00000000000..6ae891a780a
 --- /dev/null
 +++ b/src/agents/harness/host-tool-settlement.ts
 @@ -0,0 +1,72 @@
@@ -1875,7 +1909,7 @@ index 0000000000000000000000000000000000000000..6ae891a780a74a3953a2696dac575573
 +}
 diff --git a/src/agents/harness/host-turn-capability.ts b/src/agents/harness/host-turn-capability.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0cdb0d89720c01dad004eb7350f07978e9605600
+index 00000000000..0cdb0d89720
 --- /dev/null
 +++ b/src/agents/harness/host-turn-capability.ts
 @@ -0,0 +1,56 @@
@@ -1937,7 +1971,7 @@ index 0000000000000000000000000000000000000000..0cdb0d89720c01dad004eb7350f07978
 +}
 diff --git a/src/agents/harness/host-turn-runtime.test.ts b/src/agents/harness/host-turn-runtime.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..836721c373d6a00d5ea946e2b29d3ce8114a581b
+index 00000000000..836721c373d
 --- /dev/null
 +++ b/src/agents/harness/host-turn-runtime.test.ts
 @@ -0,0 +1,345 @@
@@ -2288,7 +2322,7 @@ index 0000000000000000000000000000000000000000..836721c373d6a00d5ea946e2b29d3ce8
 +});
 diff --git a/src/agents/harness/host-turn-runtime.ts b/src/agents/harness/host-turn-runtime.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..82ae5ab50bb7b9256adebe976ae54c96456c78d7
+index 00000000000..82ae5ab50bb
 --- /dev/null
 +++ b/src/agents/harness/host-turn-runtime.ts
 @@ -0,0 +1,695 @@
@@ -2988,18 +3022,21 @@ index 0000000000000000000000000000000000000000..82ae5ab50bb7b9256adebe976ae54c96
 +  };
 +}
 diff --git a/src/agents/harness/provider-route-selection.test.ts b/src/agents/harness/provider-route-selection.test.ts
-index a81653f9e17152e72cf194f6b35d270a037a334e..2ae66c4de9ee81c9b2a6859be183045d149f0a69 100644
+index a81653f9e17..7d3f4a50475 100644
 --- a/src/agents/harness/provider-route-selection.test.ts
 +++ b/src/agents/harness/provider-route-selection.test.ts
-@@ -15,6 +15,7 @@ import {
+@@ -15,8 +15,9 @@ import {
  } from "../model-catalog-fixtures.test-support.js";
  import { prepareAgentRuntimeAuth } from "../runtime-plan/prepare-auth.js";
  import { registerAgentHarness } from "./registry.js";
 +import { resolveAgentHarnessSelectionDecision } from "./selection-decision.js";
  import { selectAgentHarness, selectAgentHarnessForPreparedModelProviders } from "./selection.js";
- import { projectPreparedModelProvider } from "./support.js";
+-import { projectPreparedModelProvider } from "./support.js";
++import { buildAgentHarnessSupportContext, projectPreparedModelProvider } from "./support.js";
  import type { AgentHarness } from "./types.js";
-@@ -145,3 +146,50 @@ describe("registered provider route selection", () => {
+ 
+ let registrySnapshot: ReturnType<typeof captureActivePluginRegistrySnapshot>;
+@@ -145,3 +146,70 @@ describe("registered provider route selection", () => {
      ).toThrow(/requires subscription authentication/);
    });
  });
@@ -3050,8 +3087,28 @@ index a81653f9e17152e72cf194f6b35d270a037a334e..2ae66c4de9ee81c9b2a6859be183045d
 +    }),
 +  ).toThrow("requires prepared model routes");
 +});
++
++it.each(["api", "baseUrl"] as const)(
++  "does not reconstruct missing final %s from authored metadata",
++  (key) => {
++    const facts = { api: "openai-responses", baseUrl: "https://native.example/v1" };
++    const params = {
++      provider: "fixture-native",
++      modelId: "fixture-model",
++      requestedRuntime: "fixture-native",
++      config: providerConfig("fixture-native", { ...facts, api: "openai-responses", models: [] }),
++      modelProvider: { ...facts, [key]: undefined },
++    };
++    expect(buildAgentHarnessSupportContext(params).modelProvider?.[key]).toBe(facts[key]);
++    expect(
++      buildAgentHarnessSupportContext({ ...params, preparedModelProvider: true }).modelProvider?.[
++        key
++      ],
++    ).toBeUndefined();
++  },
++);
 diff --git a/src/agents/harness/selection-decision.ts b/src/agents/harness/selection-decision.ts
-index 461ab4b1ff471ca0c22468215f6600502279f4f7..29585c44176e6d3c73ea6dc10212d55b06c7199e 100644
+index 461ab4b1ff4..29585c44176 100644
 --- a/src/agents/harness/selection-decision.ts
 +++ b/src/agents/harness/selection-decision.ts
 @@ -27,6 +27,8 @@ export type AgentHarnessSelectionParams = {
@@ -3065,7 +3122,7 @@ index 461ab4b1ff471ca0c22468215f6600502279f4f7..29585c44176e6d3c73ea6dc10212d55b
  export type AgentHarnessPreparedModelProvider = NonNullable<
 diff --git a/src/agents/harness/selection.revocation.cases.ts b/src/agents/harness/selection.revocation.cases.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..026f5d1abbeded8e180d1f54566c8afaa57eb21d
+index 00000000000..026f5d1abbe
 --- /dev/null
 +++ b/src/agents/harness/selection.revocation.cases.ts
 @@ -0,0 +1,184 @@
@@ -3254,7 +3311,7 @@ index 0000000000000000000000000000000000000000..026f5d1abbeded8e180d1f54566c8afa
 +  );
 +}
 diff --git a/src/agents/harness/selection.test.ts b/src/agents/harness/selection.test.ts
-index e678259bf7075538aff908e0432d20a58174459b..997b1371d5717fb1d4579666ddcdfa8534ca5cc7 100644
+index e678259bf70..997b1371d57 100644
 --- a/src/agents/harness/selection.test.ts
 +++ b/src/agents/harness/selection.test.ts
 @@ -102,6 +102,7 @@ import {
@@ -3362,7 +3419,7 @@ index e678259bf7075538aff908e0432d20a58174459b..997b1371d5717fb1d4579666ddcdfa85
    it.each(["workspace", "explicit cwd"] as const)(
      "binds native provenance to staged input before dispatch and preserves it on a suppressed retry (%s)",
 diff --git a/src/agents/harness/selection.ts b/src/agents/harness/selection.ts
-index c1ba1458efabe7001c39106319e143949478734c..c0fd031b7b748e88331d30d44e63b3c8c0f99f7b 100644
+index c1ba1458efa..c0fd031b7b7 100644
 --- a/src/agents/harness/selection.ts
 +++ b/src/agents/harness/selection.ts
 @@ -97,6 +97,13 @@ export function selectAgentHarness(params: AgentHarnessSelectionParams): AgentHa
@@ -3443,11 +3500,54 @@ index c1ba1458efabe7001c39106319e143949478734c..c0fd031b7b748e88331d30d44e63b3c8
        return result;
      } finally {
        modelExecution?.release();
+diff --git a/src/agents/harness/support.ts b/src/agents/harness/support.ts
+index 076dca28276..f6c680255e5 100644
+--- a/src/agents/harness/support.ts
++++ b/src/agents/harness/support.ts
+@@ -173,8 +173,14 @@ export function buildAgentHarnessSupportContext(
+       ? "present"
+       : "none";
+   const modelProviderFacts = {
+-    api: params.modelProvider?.api ?? configuredModelProvider?.api,
+-    baseUrl: params.modelProvider?.baseUrl ?? configuredModelProvider?.baseUrl,
++    // Final preparation is authoritative, including missing facts. Authored
++    // metadata may seed preparation, but cannot repair an incomplete final route.
++    api: params.preparedModelProvider
++      ? params.modelProvider?.api
++      : (params.modelProvider?.api ?? configuredModelProvider?.api),
++    baseUrl: params.preparedModelProvider
++      ? params.modelProvider?.baseUrl
++      : (params.modelProvider?.baseUrl ?? configuredModelProvider?.baseUrl),
+     azureApiVersion:
+       params.modelProvider?.azureApiVersion ?? configuredModelProvider?.azureApiVersion,
+     request: params.modelProvider?.request ?? configuredModelProvider?.request,
+diff --git a/src/agents/provider-model-route-auth.ts b/src/agents/provider-model-route-auth.ts
+index 8df0aeed6ad..f99907f0d3a 100644
+--- a/src/agents/provider-model-route-auth.ts
++++ b/src/agents/provider-model-route-auth.ts
+@@ -304,7 +304,7 @@ export function selectProviderModelRouteAuth(params: {
+   configuredAuthMode?: string;
+   /** Explicit native auth owner allowed to defer an otherwise unowned route. */
+   runtimeAuthOwner?: { id: string };
+-  /** True only when no provider transport or credentials were authored. */
++  /** No authored credential intent; metadata-only providers require explicit native opt-in. */
+   allowNativeAuthOnSingleRoute?: boolean;
+ }): ProviderModelRouteAuthDecision {
+   const requiredProfile =
 diff --git a/src/agents/runtime-plan/auth.ts b/src/agents/runtime-plan/auth.ts
-index 104ccab6d00898ad1336f9ac89a17a8b2da7e884..3f7895941d52efd8b397b7f47b8c103e978a6f2f 100644
+index 104ccab6d00..32b5b0da55f 100644
 --- a/src/agents/runtime-plan/auth.ts
 +++ b/src/agents/runtime-plan/auth.ts
-@@ -105,3 +105,18 @@ export function buildAgentRuntimeAuthPlan(params: {
+@@ -5,7 +5,7 @@ import {
+   type ProviderAuthAliasLookupParams,
+   resolveProviderIdForAuth,
+ } from "../provider-auth-aliases.js";
+-import type { AgentRuntimeAuthPlan } from "./types.js";
++import type { AgentRuntimeAuthPlan, PreparedAgentRuntimeAuthAttempt } from "./types.js";
+ 
+ const CODEX_HARNESS_AUTH_PROVIDER = "openai";
+ // Empty metadata disables plugin alias lookups without changing the downstream
+@@ -105,3 +105,30 @@ export function buildAgentRuntimeAuthPlan(params: {
      ...(params.credentialSource ? { credentialSource: params.credentialSource } : {}),
    } satisfies AgentRuntimeAuthPlan;
  }
@@ -3466,20 +3566,208 @@ index 104ccab6d00898ad1336f9ac89a17a8b2da7e884..3f7895941d52efd8b397b7f47b8c103e
 +    modelId === target.modelId
 +  );
 +}
++
++/** Prevents a direct fallback from bypassing a prepared profile tier. */
++export function canRunPreparedAgentRuntimeAuthAttempt(params: {
++  attempt: PreparedAgentRuntimeAuthAttempt;
++  priorProfileAttempted: boolean;
++}): boolean {
++  return (
++    params.attempt.kind !== "direct" ||
++    !params.attempt.requiresPriorProfileAttempt ||
++    params.priorProfileAttempted
++  );
++}
+diff --git a/src/agents/runtime-plan/prepare-auth.test.ts b/src/agents/runtime-plan/prepare-auth.test.ts
+index 97eac083c81..f393c3d7a3e 100644
+--- a/src/agents/runtime-plan/prepare-auth.test.ts
++++ b/src/agents/runtime-plan/prepare-auth.test.ts
+@@ -782,3 +782,141 @@ it("does not reuse routed plans for other compaction models", () => {
+     ),
+   ).toEqual([true, false]);
+ });
++
++// Provider runtime opt-in must not be confused with a host credential binding.
++it("bootstraps an explicitly selected native owner from credential-free provider metadata", () => {
++  const config = openAIConfig({
++    api: "openai-chatgpt-responses",
++    baseUrl: "https://chatgpt.com/backend-api/codex",
++    agentRuntime: { id: "codex" },
++  });
++  const plan = preparePlan({
++    ...subscription,
++    ...codexHarness,
++    harnessAuthBootstrap: "harness",
++    config,
++  });
++  expect(resolveAgentHarnessPreparedAuthSupport({ plan })).toEqual({
++    source: "harness",
++    requirement: "subscription",
++  });
++  expect(plan.harnessAuthProvider).toBe("openai");
++  expect(plan.forwardedAuthProfileId).toBeUndefined();
++});
++
++it.each([
++  { agentRuntime: undefined },
++  { agentRuntime: { id: "other-native" } },
++  { auth: "oauth" as const },
++  { auth: "token" as const },
++  { apiKey: "claude-subscription-oauth", auth: "token" as const },
++  { apiKey: "literal-fixture" },
++  { apiKey: "" },
++  { apiKey: { source: "env" as const, provider: "default", id: "MISSING_TEST_KEY" } },
++])("does not turn authored auth intent or missing native opt-in into native login %#", (patch) => {
++  const config = openAIConfig({
++    api: "openai-chatgpt-responses",
++    baseUrl: "https://chatgpt.com/backend-api/codex",
++    agentRuntime: { id: "codex" },
++    ...patch,
++  });
++  const invoke = () =>
++    preparePlan({
++      ...subscription,
++      ...codexHarness,
++      harnessAuthBootstrap: "harness",
++      config,
++    });
++  let plan;
++  try {
++    plan = invoke();
++  } catch (error) {
++    expect(String(error)).toMatch(/auth|credential|profile|route/i);
++    return;
++  }
++  expect(resolveAgentHarnessPreparedAuthSupport({ plan })).not.toMatchObject({ source: "harness" });
++});
++
++it("does not replace a filtered expired credential with the native account", () => {
++  expectAuthError({
++    ...subscription,
++    ...codexHarness,
++    harnessAuthBootstrap: "harness",
++    config: openAIConfig({
++      api: "openai-chatgpt-responses",
++      baseUrl: "https://chatgpt.com/backend-api/codex",
++      agentRuntime: { id: "codex" },
++    }),
++    profiles: oneProfile("openai:expired", token("expired-fixture", Date.now() - 60_000)),
++  }).toThrow(/auth|credential|profile|route/i);
++});
++
++it.each([
++  ["missing token", { profiles: oneProfile("openai:declared", token("")) }],
++  [
++    "unavailable configured profile",
++    { config: { auth: { profiles: { "openai:missing": { provider: "openai", mode: "token" } } } } },
++  ],
++  ["explicit empty order", { order: { openai: [] } }],
++  [
++    "explicit order without forwarding",
++    { order: { openai: [] }, allowHarnessAuthProfileForwarding: false },
++  ],
++  ["explicit missing order", { order: { openai: ["openai:missing"] } }],
++  ["required missing profile", { requiredAuthProfileId: "openai:missing" }],
++] satisfies [string, Params][])(
++  "preserves %s instead of silently using native login",
++  (_name, overrides: Params) => {
++    expectAuthError({
++      ...subscription,
++      ...codexHarness,
++      harnessAuthBootstrap: "harness",
++      ...overrides,
++      config: {
++        ...openAIConfig({
++          api: "openai-chatgpt-responses",
++          baseUrl: "https://chatgpt.com/backend-api/codex",
++          agentRuntime: { id: "codex" },
++        }),
++        ...overrides.config,
++      },
++    }).toThrow(/auth|credential|profile|route/i);
++  },
++);
++
++it("does not extend metadata-only native bootstrap to API-key routes", () => {
++  expectAuthError({
++    ...platform,
++    harnessId: "openclaw",
++    harnessRuntime: "openclaw",
++    harnessAuthBootstrap: "harness",
++    config: openAIConfig({
++      api: "openai-responses",
++      baseUrl: "https://api.openai.com/v1",
++      agentRuntime: { id: "openclaw" },
++    }),
++  }).toThrow(/auth|credential|profile|route/i);
++});
++
++it("honors an available profile and its cooldown with native provider metadata", () => {
++  const profileId = "openai:chosen";
++  const store = authStore(oneProfile(profileId, token()));
++  const params = {
++    ...subscription,
++    ...codexHarness,
++    harnessAuthBootstrap: "harness" as const,
++    authProfileStore: store,
++    config: openAIConfig({
++      api: "openai-chatgpt-responses",
++      baseUrl: "https://chatgpt.com/backend-api/codex",
++      agentRuntime: { id: "codex" },
++    }),
++  };
++  const plan = preparePlan(params);
++  expect(resolveAgentHarnessPreparedAuthSupport({ plan })).toMatchObject({ source: "profile" });
++  expect(plan.forwardedAuthProfileId).toBe(profileId);
++  setProfileCooldown(store, profileId);
++  expectAuthError(params).toThrow(
++    expect.objectContaining({ code: AUTH_PROFILE_COOLDOWN_ERROR_CODE }),
++  );
++});
 diff --git a/src/agents/runtime-plan/prepare-auth.ts b/src/agents/runtime-plan/prepare-auth.ts
-index a20ee80383a0263cedd7261a6238880d3161bc9f..8424964fa0a47163ec878f2451bd4943ab4af7bf 100644
+index a20ee80383a..85d4241cdfb 100644
 --- a/src/agents/runtime-plan/prepare-auth.ts
 +++ b/src/agents/runtime-plan/prepare-auth.ts
-@@ -68,6 +68,8 @@ import type {
+@@ -11,6 +11,7 @@ import {
+ } from "../../plugins/provider-auth-scope.js";
+ import { isPendingOAuthRefreshFence } from "../auth-profiles/oauth-refresh-marker.js";
+ import {
++  hasDeclaredAuthProfileSelection,
+   prependAuthProfilePin,
+   resolveAuthProfileEligibility,
+   resolveAuthProfileOrderWithMetadata,
+@@ -68,6 +69,11 @@ import type {
    PreparedAgentRuntimeAuthAttempt,
  } from "./types.js";
  
-+export { agentRuntimeAuthPlanMatchesTarget } from "./auth.js";
++export {
++  agentRuntimeAuthPlanMatchesTarget,
++  canRunPreparedAgentRuntimeAuthAttempt,
++} from "./auth.js";
 +
  /**
   * The only way to refuse a turn because its auth profiles are in cooldown. It carries the
   * stored cooldown reason (billing, rate limit, auth) so every surface names the real cause.
-@@ -154,21 +156,6 @@ export function preparedAgentRuntimeProfileAttemptHasCandidate(params: {
+@@ -125,18 +131,6 @@ function prepareAuthAttempts<Attempt extends LogicalAuthAttempt>(
+   return { plan, attempts: prepared.length > 0 ? prepared : [{ kind: "implicit", plan }] };
+ }
+ 
+-/** Prevents a direct fallback from bypassing a prepared profile tier. */
+-export function canRunPreparedAgentRuntimeAuthAttempt(params: {
+-  attempt: PreparedAgentRuntimeAuthAttempt;
+-  priorProfileAttempted: boolean;
+-}): boolean {
+-  return (
+-    params.attempt.kind !== "direct" ||
+-    !params.attempt.requiresPriorProfileAttempt ||
+-    params.priorProfileAttempted
+-  );
+-}
+-
+ /** Rechecks automatic cooldowns immediately before a prepared profile attempt. */
+ export function preparedAgentRuntimeProfileAttemptHasCandidate(params: {
+   attempt: PreparedAgentRuntimeAuthAttempt;
+@@ -154,21 +148,6 @@ export function preparedAgentRuntimeProfileAttemptHasCandidate(params: {
    );
  }
  
@@ -3501,7 +3789,7 @@ index a20ee80383a0263cedd7261a6238880d3161bc9f..8424964fa0a47163ec878f2451bd4943
  function resolveProfile(
    params: PrepareAgentRuntimeAuthPlanParams,
    profileId: string,
-@@ -327,7 +314,7 @@ export function prepareAgentRuntimeAuth(
+@@ -327,7 +306,7 @@ export function prepareAgentRuntimeAuth(
        : undefined);
    const harnessAuthOwnerId = params.harnessId?.trim() || params.harnessRuntime?.trim();
    const runtimeAuthOwner =
@@ -3510,7 +3798,34 @@ index a20ee80383a0263cedd7261a6238880d3161bc9f..8424964fa0a47163ec878f2451bd4943
        ? { id: harnessAuthOwnerId }
        : undefined;
    const harnessAllowsAuthProfileForwarding = params.allowHarnessAuthProfileForwarding !== false;
-@@ -715,7 +702,12 @@ export function prepareAgentRuntimeAuth(
+@@ -707,15 +686,36 @@ export function prepareAgentRuntimeAuth(
+     sourcePlan,
+     configuredAuthMode: automaticRouteAuthMode,
+     ...(runtimeAuthOwner ? { runtimeAuthOwner } : {}),
+-    ...(runtimeAuthOwner && configuredProvider === undefined
+-      ? { allowNativeAuthOnSingleRoute: true }
+-      : {}),
++    // Catalog/transport metadata is not a credential. A provider-scoped native
++    // opt-in may bootstrap its compatible route, but never replace any authored
++    // auth intent. Profile pins, explicit order and cooldowns remain enforced by
++    // the source-plan owner below; final harness support still checks the route.
++    allowNativeAuthOnSingleRoute: Boolean(
++      runtimeAuthOwner &&
++      (configuredProvider === undefined ||
++        (configuredProvider.agentRuntime?.id === runtimeAuthOwner.id &&
++          configuredProvider.apiKey === undefined &&
++          configuredProvider.auth === undefined &&
++          resolution.routes.length === 1 &&
++          resolution.routes[0]?.authRequirement === "subscription" &&
++          !hasDeclaredAuthProfileSelection({
++            cfg: params.config,
++            authAliasLookupParams: params,
++            provider: authProfileSelectionProvider,
++            store,
++          }))),
++    ),
+   });
+   if (routeAuthDecision.kind === "deferred") {
      const plan = buildAgentRuntimeAuthPlan({
        ...authPlanParams,
        deferredRouteSupport: routeAuthDecision.routeSupport,
@@ -3524,7 +3839,7 @@ index a20ee80383a0263cedd7261a6238880d3161bc9f..8424964fa0a47163ec878f2451bd4943
    }
    if (routeAuthDecision.kind !== "selected") {
 diff --git a/src/plugin-sdk/agent-harness-runtime.ts b/src/plugin-sdk/agent-harness-runtime.ts
-index 96b823259d26c519bf7b3e6eb9112bd88422e4a2..4a476fa8b8e64ab7116df26a504c3991cfbfb6f0 100644
+index 96b823259d2..4a476fa8b8e 100644
 --- a/src/plugin-sdk/agent-harness-runtime.ts
 +++ b/src/plugin-sdk/agent-harness-runtime.ts
 @@ -132,6 +132,7 @@ export {
@@ -3536,7 +3851,7 @@ index 96b823259d26c519bf7b3e6eb9112bd88422e4a2..4a476fa8b8e64ab7116df26a504c3991
    AgentHarness,
    AgentHarnessV2,
 diff --git a/src/plugins/plugin-instance-module-loader.ts b/src/plugins/plugin-instance-module-loader.ts
-index 4ed38478f53c74b741e50f0c1128a3bfb7aadd32..273621c87b600b788b0a5223e7b0fc620ffbc3c7 100644
+index 4ed38478f53..273621c87b6 100644
 --- a/src/plugins/plugin-instance-module-loader.ts
 +++ b/src/plugins/plugin-instance-module-loader.ts
 @@ -7,6 +7,7 @@ import type { JitiOptions, JitiResolveOptions } from "jiti";
@@ -3592,7 +3907,7 @@ index 4ed38478f53c74b741e50f0c1128a3bfb7aadd32..273621c87b600b788b0a5223e7b0fc62
      argv1: process.argv[1],
 diff --git a/src/plugins/provider-model-routes.third-party.test.ts b/src/plugins/provider-model-routes.third-party.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a4169abaef5ff0f3be08c2364fa0556504c6a9df
+index 00000000000..a4169abaef5
 --- /dev/null
 +++ b/src/plugins/provider-model-routes.third-party.test.ts
 @@ -0,0 +1,316 @@
@@ -3913,7 +4228,7 @@ index 0000000000000000000000000000000000000000..a4169abaef5ff0f3be08c2364fa05565
 +  });
 +});
 diff --git a/src/plugins/provider-model-routes.ts b/src/plugins/provider-model-routes.ts
-index a253c833d244ab4235191adf32b848e384c9754e..43fed6bc6b02f7d3be2c1919e690b8fe012c3167 100644
+index a253c833d24..43fed6bc6b0 100644
 --- a/src/plugins/provider-model-routes.ts
 +++ b/src/plugins/provider-model-routes.ts
 @@ -26,6 +26,7 @@ import {
@@ -3944,7 +4259,7 @@ index a253c833d244ab4235191adf32b848e384c9754e..43fed6bc6b02f7d3be2c1919e690b8fe
    if (!resolveModelRoutes) {
      return () => null;
 diff --git a/src/plugins/provider-public-artifacts.ts b/src/plugins/provider-public-artifacts.ts
-index c199a94cd6f72157bb791a51ef451fa470b2b7ad..37e18f8f8367c3541361fd64400565d61f1c7d17 100644
+index c199a94cd6f..37e18f8f836 100644
 --- a/src/plugins/provider-public-artifacts.ts
 +++ b/src/plugins/provider-public-artifacts.ts
 @@ -4,11 +4,19 @@ import type { OpenClawConfig } from "../config/types.openclaw.js";

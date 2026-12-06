@@ -1,5 +1,41 @@
 # Verification scope
 
+## Current local 0.1.3 authored-route repair candidate (2026-12-06)
+
+This section supersedes historical artifact identities below. This is local
+release evidence, not GitHub publication or live acceptance.
+
+- Host commit: `f08985f59b346c33662ba9ee6bcdb5eb68d41b0e`.
+- Native-built host archive SHA-256:
+  `30886ec3f733b445f6eeb7a3e728cda377d93170ff6ed32d3918e320b60f1f3e`.
+- Patch SHA-256: `57ccd5ed70650c6d07b4f17b8c8dd8f2544f892410274336e38884dbb4155b69`;
+  34 changed paths, exact forward/reverse Git-tree restoration verified.
+- Host focused regressions: 134 passed; plugin baseline: 517 passed across
+  15 files, plus two focused 500/previous_message_id recovery counterexamples.
+- Final release gate: 31 Node release tests, 9 Python archive-reader tests,
+  strict plugin typecheck/build, real outer entry and native archive admission
+  passed. The corrected entry uses the genuine canonical recorder/admission
+  receipt and verifies the current user exists exactly once in the isolated DB.
+- Exact boundary receipt is catalog denial followed by one transport preflight
+  denial. The older unattributed receipt was a false positive and is withdrawn.
+  No consume/verify/spawn or inference occurs; raw SDK errors remain sanitized.
+  Strict runtime, empty fallbacks and the host refusal log establish no
+  embedded fallback, not the receipt alone.
+- Host native build/package and official tarball integrity passed in 548.5 s.
+  Independent read-only review accepted production guards, corrected fixture
+  composition, exact host pins and all inventory paths.
+
+Evidence labels: `20261206_124813_claude-plugin-regression-green`,
+`20261206_124829_claude-host-final-regression`,
+`20261206_125503_claude-next-turn-chain-recovery`,
+`20261206_125212_claude-host-fixed-artifact`, and
+`20261206_130933_claude-013-release-gate-resume` (all exit 0).
+The initial final-gate attempt failed a stale 0.1.2 URL assertion; the corrected
+0.1.3 assertion passed without changing production behavior. No successful live
+Claude reply, nonce recall or vendor-induced fault is claimed here. Prior 0.1.2
+artifacts remain rollback inputs. See SECURITY_DELTA_20261205.md for scope.
+
+
 ## 0.1.1 release-entry verification (offline, not deployment)
 
 The adapter package/manifest move together to **0.1.1**; plugin/host runtime code,
@@ -40,7 +76,7 @@ No install, host replacement, config/model/login action, push or release is part
 of these offline fixtures. See [RELEASING.md](RELEASING.md) for build/publication
 inputs and [INSTALL.md](../INSTALL.md) for native updater/installer boundaries.
 
-## Current OpenClaw 2026.12.3 host-port candidate (not deployed)
+## Historical OpenClaw 2026.12.3 host-port evidence (0.1.2 baseline)
 
 Exact host base: `c690870c055d6fa0c7b421b5e95ed207b2f79704`. Validation uses
 Node 24.22.3, plugin pnpm 11.24.0 and host pnpm 12.15.0. Earlier SDK-only or

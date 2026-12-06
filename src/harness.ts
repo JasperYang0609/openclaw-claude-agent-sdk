@@ -137,7 +137,12 @@ export function createClaudeNativeHarness(
         ctx.modelProvider?.api !== CLAUDE_NATIVE_MODEL_API ||
         ctx.modelProvider.baseUrl !== CLAUDE_NATIVE_BASE_URL ||
         ctx.modelProvider.requestTransportOverrides !== "none" ||
-        ctx.modelProvider.endpointOverrides !== "none" ||
+        // The host reports authored endpoints as present even when setup copied
+        // this provider's canonical catalog. Presence is not a changed route:
+        // the exact API/base URL above and owned prepared policy below remain
+        // mandatory. Unknown provenance still fails closed.
+        (ctx.modelProvider.endpointOverrides !== "none" &&
+          ctx.modelProvider.endpointOverrides !== "present") ||
         ctx.modelProvider.preparedAuth?.source !== "harness" ||
         ctx.modelProvider.preparedAuth?.requirement !== "subscription" ||
         !ctx.modelProvider.runtimePolicy?.compatibleIds.includes(CLAUDE_NATIVE_HARNESS_ID) ||

@@ -2,7 +2,7 @@
 // Exercises the actual embedded preparation chain; never invokes native/auth/model I/O.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, cpSync, readFileSync, writeFileSync, symlinkSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, cpSync, readFileSync, writeFileSync, symlinkSync, rmSync, existsSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -13,7 +13,7 @@ if (!process.env.OPENCLAW_PREPARED_SELECTION_TEST_CHILD) {
   const root = mkdtempSync(join(tmpdir(), 'claude-prepared-selection-'));
   try {
     mkdirSync(join(root, 'bundled'));
-    execFileSync(process.execPath, ['--conditions=import', '--import', pathToFileURL(resolve(core, 'node_modules/tsx/dist/loader.mjs')).href, fileURLToPath(import.meta.url), root], {
+    execFileSync(process.execPath, ['--conditions=import', '--import', pathToFileURL(resolve(core, 'scripts/tsx.mjs')).href, fileURLToPath(import.meta.url), root], {
       cwd: core, stdio: 'inherit', timeout: 120_000, env: { ...process.env, HOME: root, OPENCLAW_HOME: root,
         OPENCLAW_COMPATIBILITY_HOST_VERSION: JSON.parse(readFileSync(resolve(core, 'package.json'))).version,
         OPENCLAW_STATE_DIR: join(root, 'state'), OPENCLAW_CONFIG_PATH: join(root, 'config.json'),
@@ -37,14 +37,21 @@ if (!process.env.OPENCLAW_PREPARED_SELECTION_TEST_CHILD) {
     for (const file of ['dist', 'package.json', 'openclaw.plugin.json']) cpSync(join(repo, file), join(dir, file), { recursive: true });
     symlinkSync(join(repo, 'node_modules'), join(dir, 'node_modules'), 'dir');
     // Construction may resolve a packaged native path, but any preflight/SDK dispatch is forbidden.
-    writeFileSync(join(dir, 'dist/src/sdk-preflight.js'), 'export const bundledExecutable=()=>"/offline/never-spawn"; const deny=()=>{throw Error("Native preflight forbidden")}; export {deny as prepareSdkPreflight,deny as consumeSdkPreflight,deny as verifySdkPreflightAccount,deny as verifiedSdkSpawn,deny as verifiedNativeAccountIdentityFingerprint};');
-    const config = { plugins: { allow: [id], entries: { [id]: { enabled: true } }, load: { paths: [dir] }, slots: { memory: 'none' } } };
+    const boundaryReceipt = join(root, 'blocked-sdk-boundary.txt');
+    writeFileSync(join(dir, 'dist/src/sdk-preflight.js'), [
+      'import { appendFileSync } from "node:fs";',
+      'export const bundledExecutable=()=>"/offline/never-spawn";',
+      'const deny=(name)=>()=>{const caller=(new Error().stack??"").split("\\n").slice(1).find(line=>!line.includes("sdk-preflight."));const tag=caller?.includes("/sdk-transport.")?"sdk-transport":caller?.includes("/native-catalog.")?"native-catalog":"unknown";appendFileSync(' + JSON.stringify(boundaryReceipt) + ',JSON.stringify({name,caller:tag})+"\\n");throw Error("Native preflight forbidden")};',
+      ...['prepareSdkPreflight','consumeSdkPreflight','verifySdkPreflightAccount','verifiedSdkSpawn','verifiedNativeAccountIdentityFingerprint'].map(name => 'export const '+name+'=deny('+JSON.stringify(name)+');'),
+    ].join('\n'));
+    const { default: providerDefinition } = await import(pathToFileURL(join(repo, 'dist/provider-discovery.js')).href);
+    const config = { agents: { entries: { main: { workspace: root } }, defaults: { model: id + '/claude-sonnet-4-6' } }, models: { mode: 'replace', providers: { [id]: { ...(await providerDefinition.staticCatalog.run()).provider, agentRuntime: { id } } } }, plugins: { allow: [id], entries: { [id]: { enabled: true } }, load: { paths: [dir] }, slots: { memory: 'none' } } };
     const metadataSnapshot = loadPluginMetadataSnapshot({ config, env: process.env, workspaceDir: root });
     const { prepareImplicitProviderStaticCatalog } = await native('src/agents/models-config.providers.implicit.ts');
     const cold = await prepareImplicitProviderStaticCatalog({ config, env: process.env, workspaceDir: root, pluginMetadataSnapshot: metadataSnapshot, providerDiscoveryProviderIds: [id], staticCatalogProviderIds: [id] });
     assert.ok(cold.entries.some(e=>e.providerConfigs[id]?.models.some(m=>m.id==='claude-sonnet-4-6')));
     console.log('PASS real cold catalog exact row');
-    const selections = [{ provider: id, modelId: 'claude-sonnet-4-6', runtime: id }];
+    const selections = [{ provider: id, modelId: 'claude-sonnet-4-6' }];
     const plan = resolveAgentRuntimePluginLoadPlan({ config, workspaceDir: root, basePluginIds: [], selections, metadataSnapshot });
     assert.ok(plan.pluginIds.includes(id), 'Real onAgentHarnesses planner must select owner: ' + JSON.stringify({ plan, plugins: metadataSnapshot.plugins.filter(p => p.id === id).map(p => ({ id:p.id, activation:p.activation, origin:p.origin })), diagnostics:metadataSnapshot.manifestRegistry.diagnostics }));
     const initial = loadPluginRegistryHandle({ config, env: process.env, workspaceDir: root, onlyPluginIds: [id], cache: false, pluginSdkResolution: 'dist' });
@@ -55,7 +62,7 @@ if (!process.env.OPENCLAW_PREPARED_SELECTION_TEST_CHILD) {
       selected = loadAgentRuntimePluginRegistryHandle({ config, env: process.env, workspaceDir: root, metadataSnapshot, basePluginIds: [], selections, reusableRegistry: initial });
       assert.equal(selected, initial, 'Exercise the existing lightweight registry reuse path');
       setPluginRuntimeLoadContext(selected, { ...getPluginRuntimeLoadContext(selected), config, activationSourceConfig: config, env: process.env, workspaceDir: root, metadataSnapshot });
-      const check = () => ensureSelectedAgentHarnessPlugin({ provider: id, modelId: 'claude-sonnet-4-6', agentHarnessId: id, workspaceDir: root, config, pluginRegistry: selected });
+      const check = () => ensureSelectedAgentHarnessPlugin({ provider: id, modelId: 'claude-sonnet-4-6', workspaceDir: root, config, pluginRegistry: selected });
       await check();
       const { withPluginRuntimeGenerationScope } = await native('src/plugins/runtime/generation-scope.ts');
       await withPluginRuntimeGenerationScope({ metadataSnapshot, pluginRegistry: selected }, async () => {
@@ -72,16 +79,16 @@ if (!process.env.OPENCLAW_PREPARED_SELECTION_TEST_CHILD) {
           console.log(JSON.stringify({stage:'actual-support-producer',api:m?.api,baseUrl:m?.baseUrl,requestTransportOverrides:m?.requestTransportOverrides,endpointOverrides:m?.endpointOverrides,preparedAuth:m?.preparedAuth,runtimePolicy:m?.runtimePolicy,requestKeys:Object.keys(m?.request??{}),decision:original(ctx)}));
           return original(ctx);
         };
-        assert.throws(() => resolveAgentHarnessSelectionDecision({provider:id,modelId:'claude-sonnet-4-6',config,agentHarnessRuntimeOverride:id}), /Claude native provider transport was modified/);
+        assert.throws(() => resolveAgentHarnessSelectionDecision({provider:id,modelId:'claude-sonnet-4-6',config}), /Claude native provider transport was modified/);
         const early = captured.at(-1);
-        assert.equal(early.modelProvider.api, undefined);
-        assert.equal(early.modelProvider.baseUrl, undefined);
+        assert.equal(early.modelProvider.api, 'anthropic-messages');
+        assert.equal(early.modelProvider.baseUrl, 'https://claude-native.invalid');
         assert.equal(early.modelProvider.preparedAuth, undefined);
         assert.deepEqual(early.modelProvider.runtimePolicy.compatibleIds,[id]);
         assert.equal(early.modelProvider.requestTransportOverrides,'none');
-        assert.equal(early.modelProvider.endpointOverrides,'none');
+        assert.equal(early.modelProvider.endpointOverrides,'present');
         assert.equal(early.modelProvider.request,undefined);
-        console.log('PASS exact early failures: api, baseUrl, preparedAuth.source, preparedAuth.requirement absent; all other transport clauses pass');
+        console.log('PASS pre-auth probe still refuses absent prepared auth; canonical authored endpoints are reported as present');
         const prep=prepareAgentRuntimeAuth({provider:id,modelId:'claude-sonnet-4-6',config,env:{},workspaceDir:root,agentDir:root,metadataSnapshot,authProfileStore:{version:1,profiles:{}},harnessId:id,harnessRuntime:id,harnessAuthBootstrap:'harness',allowHarnessAuthProfileForwarding:true});
         console.log('AUTH_PRODUCER '+JSON.stringify(projectPreparedModelProvider({plan:prep.plan})));
         const { ModelRegistry } = await native('src/agents/sessions/model-registry.ts');
@@ -91,14 +98,15 @@ if (!process.env.OPENCLAW_PREPARED_SELECTION_TEST_CHILD) {
         const resolved=await resolveModelAsync(id,'claude-sonnet-4-6',root,config,{...stores,skipAgentDiscovery:true,allowBundledStaticCatalogFallback:true,workspaceDir:root});
         console.log('MODEL_PRODUCER '+JSON.stringify({error:resolved.error,api:resolved.model?.api,baseUrl:resolved.model?.baseUrl,id:resolved.model?.id}));
         assert.ok(resolved.model, 'Actual cold catalog -> ModelRegistry -> resolveModelAsync must produce exact model');
-        const decision=resolveAgentHarnessSelectionDecision({provider:id,modelId:resolved.model.id,config,agentHarnessRuntimeOverride:id,preparedModelProvider:true,modelProvider:projectPreparedModelProvider({plan:prep.plan,model:resolved.model})});
+        const decision=resolveAgentHarnessSelectionDecision({provider:id,modelId:resolved.model.id,config,preparedModelProvider:true,modelProvider:projectPreparedModelProvider({plan:prep.plan,model:resolved.model})});
         assert.equal(decision.selectedHarnessId,id);
         const prepared=captured.at(-1);
+        assert.equal(prepared.modelProvider.endpointOverrides, 'present');
         assert.equal(original(prepared).supported,true);
         const negativePatches = [
           { api: undefined }, { api: 'openai-responses' },
           { baseUrl: undefined }, { baseUrl: 'https://api.anthropic.com' },
-          { requestTransportOverrides: 'present' }, { endpointOverrides: 'present' },
+          { requestTransportOverrides: 'present' }, { endpointOverrides: undefined },
           { preparedAuth: undefined }, { preparedAuth: { source: 'none', requirement: 'subscription' } },
           { preparedAuth: { source: 'direct', requirement: 'subscription' } },
           { preparedAuth: { source: 'profile', requirement: 'subscription' } },
@@ -125,7 +133,7 @@ if (!process.env.OPENCLAW_PREPARED_SELECTION_TEST_CHILD) {
           preparedStaticProviderCatalog: cold, createStores: () => stores,
         };
         const runParams = { config, agentId:'main', sessionId:'offline-preparation', runId:'offline-preparation',
-          workspaceDir:root, prompt:'Synthetic preparation only', timeoutMs:1000, agentHarnessRuntimeOverride:id };
+          workspaceDir:root, prompt:'Synthetic preparation only', timeoutMs:1000 };
         const input = { assertCurrent:()=>{}, runParams, provider:id, modelId:'claude-sonnet-4-6',
           agentDir:root, workspaceDir:root, globalLane:'test', hookRunner:undefined,
           hookContext:{sessionId:runParams.sessionId,workspaceDir:root}, preparedModelRuntime:snapshot };
@@ -159,6 +167,53 @@ if (!process.env.OPENCLAW_PREPARED_SELECTION_TEST_CHILD) {
 
         } finally { runtime?.stopRuntimeAuthRefreshTimer(); admission.close(); }
 
+        // Exercise the real run entry, not just hand-built support facts. The
+        // copied plugin blocks the external SDK boundary above; no native login,
+        // process or inference can occur. Production config/state are not used.
+        const { runEmbeddedAgent } = await native('src/agents/embedded-agent-runner/run.ts');
+        const { runEmbeddedAgentEntry } = await native('src/agents/embedded-agent-runner/run-entry.ts');
+        const { setRuntimeConfigSnapshot } = await native('src/config/runtime-snapshot.ts');
+        setRuntimeConfigSnapshot(config);
+        assert.equal(existsSync(boundaryReceipt), false, 'No catalog or preparation preflight may precede the real entry');
+        const { createUserTurnTranscriptRecorder, buildRunUserTurnIdempotencyKey } = await native('src/sessions/user-turn-transcript.ts');
+        const { upsertSessionEntryCore, loadSessionEntry, loadTranscriptEvents } = await native('src/config/sessions/session-accessor.ts');
+        const entryTarget = {agentId:'main',sessionId:'offline-native-entry',sessionKey:'agent:main:offline-native-entry',storePath:join(root,'openclaw-agent.sqlite')};
+        await upsertSessionEntryCore(entryTarget, {sessionId:entryTarget.sessionId,updatedAt:1,activeWriterRunId:'offline-native-entry'});
+        const recorder = createUserTurnTranscriptRecorder({
+          input:{text:'Offline route boundary only',timestamp:2,idempotencyKey:buildRunUserTurnIdempotencyKey('offline-native-entry')},
+          target:{...entryTarget,sessionEntry:loadSessionEntry(entryTarget)},
+        });
+        const fullAdmission = prepareSystemAgentRunAdmission(config,'offline-native-entry','main','offline-native-entry');
+        let entryOutcome;
+        try {
+          entryOutcome = await runEmbeddedAgentEntry({
+            preparedRunAdmission:fullAdmission,
+            selection:{cfg:config,provider:id,model:'claude-sonnet-4-6',agentDir:root,fallbacksOverride:[]},
+            identity:{agentId:'main',sessionId:'offline-native-entry',runId:'offline-native-entry'},
+            harness:{workspaceDir:root,preparation:{kind:'direct'},resolveRuntimeOverride:()=>undefined},
+            behavior:{kind:'command-rpc',hasCommittedSideEffect:()=>false},
+            sessionOverride:{kind:'preserve'},
+            runCandidate:(provider,model,options)=>runEmbeddedAgent({
+              ...options,config,agentId:'main',sessionId:'offline-native-entry',runId:'offline-native-entry',
+              workspaceDir:root,agentDir:root,prompt:'Offline route boundary only',provider,model,timeoutMs:10_000,
+              sessionTarget:entryTarget,userTurnTranscriptRecorder:recorder,
+              preparedModelRuntimeMode:'isolated-read-only',preparedRunAdmission:fullAdmission,modelRun:true,disableTools:true,
+            }),
+          });
+        } catch (error) { entryOutcome = String(error); } finally { fullAdmission.close(); }
+        console.log('REAL_ENTRY_BOUNDARY '+JSON.stringify(entryOutcome));
+        // Transport correctly withholds raw SDK errors. The I/O fixture, not
+        // the sanitized error text, proves the exact boundary was reached.
+        assert.deepEqual(readFileSync(boundaryReceipt, 'utf8').trim().split('\n').map(line => JSON.parse(line)), [{name:'prepareSdkPreflight',caller:'native-catalog'},{name:'prepareSdkPreflight',caller:'sdk-transport'}],
+          'Exactly one blocked transport preflight after the independently denied catalog probe');
+        assert.match(JSON.stringify(entryOutcome), /SDK attempt failed/);
+        assert.equal(recorder.hasPersisted(), true, 'Canonical current input must be durably recorded before SDK admission');
+        const receipt = recorder.getAdmissionReceipt();
+        assert.ok(receipt, 'Native canonical admission receipt must exist');
+        const events = await loadTranscriptEvents(entryTarget);
+        assert.equal(events.filter(event => event.type === 'message' && event.message?.role === 'user' && event.message.content === 'Offline route boundary only').length, 1,
+          'The real canonical transcript must contain the current user input exactly once');
+        console.log('PASS actual embedded run entry reaches only the blocked SDK boundary; canonical receipt and exactly-once current user verified');
         harness.supports=original;
       });
       console.log('PASS preparation regression; no native dispatch or production readiness claim');
@@ -167,5 +222,5 @@ if (!process.env.OPENCLAW_PREPARED_SELECTION_TEST_CHILD) {
       await disposePluginRegistryInstances(initial);
     }
   }
-  console.log('PASS no production state/config, auth/preflight, native process or model invocation; offline registration only');
+  console.log('PASS real outer entry; external SDK preflight blocked; no production state/config or native inference');
 }

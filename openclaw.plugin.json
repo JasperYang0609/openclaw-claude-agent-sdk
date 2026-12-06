@@ -2,7 +2,7 @@
   "id": "ansai-claude-native",
   "name": "ansai Claude native runtime",
   "description": "Fail-closed Claude Agent SDK harness using Claude subscription OAuth.",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "providers": [
     "ansai-claude-native"
   ],

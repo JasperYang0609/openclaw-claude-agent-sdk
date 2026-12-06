@@ -55,9 +55,14 @@ describe("buildClaudeNativeProvider", () => {
     expect(catalog && "provider" in catalog ? catalog.provider : undefined).toEqual(
       expect.objectContaining({
         baseUrl: CLAUDE_NATIVE_BASE_URL,
-        apiKey: CLAUDE_NATIVE_AUTH_MARKER,
+        api: "anthropic-messages",
       }),
     );
+    expect(catalog && "provider" in catalog ? catalog.provider.apiKey : undefined).toBeUndefined();
+    expect(catalog && "provider" in catalog ? catalog.provider.auth : undefined).toBeUndefined();
+    expect(await provider.resolveSyntheticAuth?.({} as never)).toEqual({
+      apiKey: CLAUDE_NATIVE_AUTH_MARKER, source: "claude-subscription-oauth", mode: "token",
+    });
     expect(CLAUDE_NATIVE_BASE_URL.endsWith(".invalid")).toBe(true);
   });
 

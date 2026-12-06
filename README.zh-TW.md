@@ -28,8 +28,8 @@ Claude Agent SDK 執行，同時把對話紀錄、工具、權限、核准與最
 
 ## 簡化安裝：固定版本入口
 
-預編譯 **0.1.2** 外掛與可驗證一行指令，對應
-[`v0.1.2-openclaw-2026.12.3`](https://github.com/JasperYang0609/openclaw-claude-agent-sdk/releases/tag/v0.1.2-openclaw-2026.12.3)。
+尚未公開發布的本機 **0.1.3** 候選外掛與可驗證一行指令，對應
+[`v0.1.3-openclaw-2026.12.3`](https://github.com/JasperYang0609/openclaw-claude-agent-sdk/releases/tag/v0.1.3-openclaw-2026.12.3)。
 請在該 release 發布後，使用發布說明或 `INSTALL-ONE-LINER.txt` 裡含固定 SHA-256
 的指令；下載驗證後才執行，不使用 `latest` 或 `curl | sh`。
 

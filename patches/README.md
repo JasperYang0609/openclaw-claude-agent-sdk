@@ -7,7 +7,7 @@
 - Inventory: `changed-files.txt`; resulting blob/SHA-256 hashes in
   `changed-file-hashes.json`; artifact checksums in `SHA256SUMS`.
 
-The 30-path delta ports canonical transcript/tool capabilities, private underlying
+The 34-path delta ports canonical transcript/tool capabilities, private underlying
 tool settlement after cancellation, captured failed-turn facts, prepared native
 auth selection, explicitly admitted community provider routes, configured MCP
 ownership and bounded public failure copy to current host owners. It includes

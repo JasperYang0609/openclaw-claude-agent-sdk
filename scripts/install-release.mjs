@@ -11,14 +11,14 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const EMBEDDED_RELEASE = null; // @release-manifest@
-export const TAG = 'v0.1.2-openclaw-2026.12.3';
+export const TAG = 'v0.1.3-openclaw-2026.12.3';
 export const HOST_VERSION = '2026.12.3';
-export const HOST_COMMIT = '29cd8209971f4400a7d7548b9a461e2563b2b75c';
-export const PATCH_SHA256 = 'dfda468fc5e8c3cad95e8eab9084fbfda14b0d3dd53b316bce60e3e12015eae0';
+export const HOST_COMMIT = 'f08985f59b346c33662ba9ee6bcdb5eb68d41b0e';
+export const PATCH_SHA256 = '57ccd5ed70650c6d07b4f17b8c8dd8f2544f892410274336e38884dbb4155b69';
 export const BASE_URL = 'https://github.com/JasperYang0609/openclaw-claude-agent-sdk/releases/download/' + TAG;
-export const PLUGIN_ASSET = 'ansai-openclaw-claude-native-0.1.2.tgz';
-export const HOST_ASSET = 'openclaw-2026.12.3-ansai-claude-29cd820.tgz';
-export const HOST_SHA256 = '2310bac06a6c3a82c52cea444dbb5c9cf88404416c01b82b40872251b350b38f';
+export const PLUGIN_ASSET = 'ansai-openclaw-claude-native-0.1.3.tgz';
+export const HOST_ASSET = 'openclaw-2026.12.3-ansai-claude-f08985f.tgz';
+export const HOST_SHA256 = '30886ec3f733b445f6eeb7a3e728cda377d93170ff6ed32d3918e320b60f1f3e';
 export const CAPABILITIES = ['prepareTranscript', 'appendAssistantMessage', 'invokeTool', 'readTurnSnapshot', 'readSettledTurnSnapshot', 'supportsConfiguredMcpTools', 'includeConfiguredMcp'];
 const REQUIRED_FILES = ['package.json', 'openclaw.mjs', 'dist/build-info.json', 'dist/plugin-sdk/agent-harness-runtime.js', 'dist/plugin-sdk/agent-harness-runtime.d.ts', 'dist/plugin-sdk/agent-harness.d.ts'];
 const MAX_PLUGIN_BYTES = 20 * 1024 * 1024;
@@ -28,7 +28,7 @@ const cleanPath = value => typeof value === 'string' && value.length > 0 && !/[\
 
 export function validateRelease(release) {
   if (!release || release.schema !== 1 || release.tag !== TAG || release.plugin?.name !== PLUGIN_ASSET ||
-      release.plugin.version !== '0.1.2' || !/^[a-f0-9]{64}$/.test(release.plugin.sha256) ||
+      release.plugin.version !== '0.1.3' || !/^[a-f0-9]{64}$/.test(release.plugin.sha256) ||
       !Number.isSafeInteger(release.plugin.bytes) || release.plugin.bytes < 1 || release.plugin.bytes > MAX_PLUGIN_BYTES ||
       release.host?.name !== HOST_ASSET || release.host.sha256 !== HOST_SHA256 ||
       release.host.version !== HOST_VERSION || release.host.commit !== HOST_COMMIT || release.host.patchSha256 !== PATCH_SHA256 ||
@@ -155,7 +155,7 @@ export function checkDownloadUrl(value) {
 export async function downloadPlugin(url, fetcher = fetch) {
   for (let redirects = 0; redirects <= 5; redirects++) {
     checkDownloadUrl(url);
-    const response = await fetcher(url, { redirect: 'manual', signal: AbortSignal.timeout(60000), headers: { 'User-Agent': 'ansai-claude-release-installer/0.1.2' } });
+    const response = await fetcher(url, { redirect: 'manual', signal: AbortSignal.timeout(60000), headers: { 'User-Agent': 'ansai-claude-release-installer/0.1.3' } });
     if ([301, 302, 303, 307, 308].includes(response.status)) {
       const location = response.headers.get('location');
       await response.body?.cancel();

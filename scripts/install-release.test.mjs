@@ -26,7 +26,7 @@ async function fixture(t, cli = '// synthetic CLI: never imports OpenClaw or cal
   const plugin = Buffer.from('synthetic archive bytes; no executable dependencies');
   await writeFile(join(assets, PLUGIN_ASSET), plugin);
   const release = {
-    schema: 1, tag: TAG, plugin: { name: PLUGIN_ASSET, version: '0.1.2', bytes: plugin.length, sha256: digest(plugin) },
+    schema: 1, tag: TAG, plugin: { name: PLUGIN_ASSET, version: '0.1.3', bytes: plugin.length, sha256: digest(plugin) },
     host: { name: HOST_ASSET, sha256: HOST_SHA256, version: HOST_VERSION, commit: HOST_COMMIT, patchSha256: PATCH_SHA256, capabilities: CAPABILITIES, files: Object.entries(content).map(([path, bytes]) => [path, digest(bytes), Buffer.byteLength(bytes)]) },
   };
   const options = { hostRoot: host, assetsDir: assets };
@@ -166,7 +166,7 @@ test('published one-liner verifies hash before executing downloaded bytes (offli
   assert.notEqual(wrong.status, 0); await assert.rejects(readFile(marker));
   const correct = spawnSync('/bin/sh', ['-c', bootstrapCommand(digest(bytes))], { env, encoding: 'utf8', timeout: 10000 });
   assert.equal(correct.status, 0, correct.stderr); assert.equal(await readFile(marker, 'utf8'), 'executed');
-  assert.match(bootstrapCommand(digest(bytes)), /releases\/download\/v0\.1\.2-openclaw-2026\.12\.3/);
+  assert.match(bootstrapCommand(digest(bytes)), /releases\/download\/v0\.1\.3-openclaw-2026\.12\.3/);
 });
 
 

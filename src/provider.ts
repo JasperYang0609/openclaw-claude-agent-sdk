@@ -13,8 +13,8 @@ import {
 
 const providerConfig: NonNullable<NonNullable<OpenClawConfig["models"]>["providers"]>[string] = {
   baseUrl: CLAUDE_NATIVE_BASE_URL,
-  apiKey: CLAUDE_NATIVE_AUTH_MARKER,
-  auth: "token" as const,
+  // Native login owns auth. Authored catalog credentials would be classified
+  // as a direct credential route; only resolveSyntheticAuth supplies the marker.
   api: CLAUDE_NATIVE_MODEL_API,
   models: [
     {

@@ -16,11 +16,12 @@ describe("actual prepared host route", () => {
   it("accepts exact harness subscription and exposes harness bootstrap", () => {
     const h = createClaudeNativeHarness(); expect(h.authBootstrap).toBe("harness");
     expect(h.supports(prepared)).toMatchObject({ supported: true });
+    expect(h.supports({ ...prepared, modelProvider: { ...prepared.modelProvider, endpointOverrides: "present" } })).toMatchObject({ supported: true });
   });
   it.each(["profile", "direct", "none"] as const)("rejects %s prepared auth", source => {
     expect(createClaudeNativeHarness().supports({ ...prepared, modelProvider: { ...prepared.modelProvider, preparedAuth: { source, requirement: "subscription" } } })).toMatchObject({ supported: false });
   });
-  it.each([{ requestTransportOverrides: "present" }, { endpointOverrides: "present" }, { runtimePolicy: { compatibleIds: [] } },
+  it.each([{ requestTransportOverrides: "present" }, { endpointOverrides: "present", baseUrl: "https://evil.invalid" }, { runtimePolicy: { compatibleIds: [] } },
     { preparedAuth: { source: "harness", requirement: "api-key" } }] as const)("rejects altered route %j", patch => {
     expect(createClaudeNativeHarness().supports({ ...prepared, modelProvider: { ...prepared.modelProvider, ...patch } })).toMatchObject({ supported: false });
   });
