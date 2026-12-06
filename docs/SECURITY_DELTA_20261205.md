@@ -171,3 +171,34 @@ no automatic replay, no failed assistant persistence, a fresh native session on
 the next explicitly requested turn, and re-projection of retained canonical
 nonce/history. This is controlled offline fault injection, not a claim that a
 live vendor error was induced or observed. No test injection mode is shipped.
+
+
+## 0.1.4 scoped native-catalog auth delta (2026-12-06)
+
+The existing baseline applies; affected controls are A01/A02/A07/A08/A10.
+This supersedes the earlier claim that discovery retained the routing marker
+without influencing credential classification: the real producer classified it
+as api_key. The unconditional synthetic-auth publisher is now removed, not
+relabelled as nativeAuth. Account readiness remains owned by native-catalog.
+
+The Host's narrow metadata bootstrap preserves account/profile/pin/order intent
+before eligibility filtering, authoritative failures, provider ownership,
+subscription-only route and strict support checks. A negative host account
+cannot escape via native metadata or renewal. A positive host profile is not
+blanket-banned; native-row admission obeys the same explicit runtimeChoices
+support rejection as selection. Borrowed load/read use the same discovery
+configuration object, with existing lifetime fences intact.
+
+No new auth store, sidecar, fallback, secret, login, network transport, consent,
+account or default-model policy is added. Reserved .invalid endpoint, proxy/TLS,
+private-network checks, pinned SDK/native integrity and canonical settlement
+remain unchanged. Source-only diagnostics substitute SDK preflight and forbid
+inference; no diagnostic mode is shipped. Negative admission, real borrowed
+scope, TTL/renewal/denial/disposal and source/package integrity evidence are
+listed in VERIFICATION.md. The change introduces no billable live call.
+
+Independent review accepted these bounded fixes. Release and live claims remain
+separate: preserve previous fixed artifacts; deploy only through the native
+owner after review of the exact new artifacts, then run one bounded no-fallback
+first reply and same-session continuation. Unknown send/install results must be
+read back, never retried blindly. No GitHub/npm publication is authorized.

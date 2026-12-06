@@ -16,7 +16,7 @@ spec.loader.exec_module(reader)
 
 
 class ManifestTest(unittest.TestCase):
-    def archive(self, extras=(), missing=None, commit="f08985f59b346c33662ba9ee6bcdb5eb68d41b0e"):
+    def archive(self, extras=(), missing=None, commit="0a0458c34d79b1c3e3edebf0b08811d4e4c6c6f2"):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         path = Path(temp.name) / "host.tgz"
@@ -83,7 +83,7 @@ class ManifestTest(unittest.TestCase):
             parse.assert_not_called()
 
     def test_production_default_requires_fixed_release_digest(self):
-        self.assertEqual(reader.HOST_SHA256, "30886ec3f733b445f6eeb7a3e728cda377d93170ff6ed32d3918e320b60f1f3e")
+        self.assertEqual(reader.HOST_SHA256, "387a91dc3162cb74cf121399f61592111721ea23cc4666235df2794730cee409")
         with self.assertRaisesRegex(ValueError, "archive digest"):
             reader.manifest(self.archive())
 

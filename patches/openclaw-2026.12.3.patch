@@ -1,5 +1,5 @@
 diff --git a/docs/plugins/sdk-agent-harness/sessions-and-results.md b/docs/plugins/sdk-agent-harness/sessions-and-results.md
-index 0d784a572b3..0ac2ed9a7a6 100644
+index 0d784a572b385751659353f10b935edb9bce5770..0ac2ed9a7a662bb748de52579dbc50e8ff91fbb4 100644
 --- a/docs/plugins/sdk-agent-harness/sessions-and-results.md
 +++ b/docs/plugins/sdk-agent-harness/sessions-and-results.md
 @@ -125,6 +125,30 @@ Pass the native binding's current-authority assertion and cancellation signal.
@@ -64,7 +64,7 @@ index 0d784a572b3..0ac2ed9a7a6 100644
 +and side-effect warnings retain precedence. Presentation never authorizes retry,
 +profile rotation, fallback or execution.
 diff --git a/src/agents/auth-profiles/order.ts b/src/agents/auth-profiles/order.ts
-index a1877b3537c..9951616e568 100644
+index a1877b3537cbb84a0d19affc59cb0f4a8592694c..9951616e568f19b3a612f87bbbafb532c7795f1d 100644
 --- a/src/agents/auth-profiles/order.ts
 +++ b/src/agents/auth-profiles/order.ts
 @@ -71,6 +71,29 @@ export function isStoredCredentialCompatibleWithAuthProvider(params: {
@@ -98,7 +98,7 @@ index a1877b3537c..9951616e568 100644
  export function isConfiguredAwsSdkAuthProfileForProvider(params: {
    cfg?: OpenClawConfig;
 diff --git a/src/agents/embedded-agent-runner/run/incomplete-turn-classification.ts b/src/agents/embedded-agent-runner/run/incomplete-turn-classification.ts
-index f5ab820aaa0..ec9568fbda6 100644
+index f5ab820aaa0b556d7a44cf04f7e99b3c7242ed97..ec9568fbda696ac671f7eb9752d993679f623296 100644
 --- a/src/agents/embedded-agent-runner/run/incomplete-turn-classification.ts
 +++ b/src/agents/embedded-agent-runner/run/incomplete-turn-classification.ts
 @@ -51,6 +51,7 @@ export type IncompleteTurnAttempt = Pick<
@@ -110,7 +110,7 @@ index f5ab820aaa0..ec9568fbda6 100644
  > &
    Partial<Pick<EmbeddedRunAttemptResult, "acceptedSessionSpawns">> & {
 diff --git a/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.test.ts b/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.test.ts
-index c5c87c4a19d..60c87da7869 100644
+index c5c87c4a19dd33618b3d5eed4e20acdb43efbdb8..60c87da7869e1f899ea6efa64b7a3ca8b33584b6 100644
 --- a/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.test.ts
 +++ b/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.test.ts
 @@ -164,3 +164,70 @@ describe("tool-authored source replies", () => {
@@ -185,7 +185,7 @@ index c5c87c4a19d..60c87da7869 100644
 +  });
 +});
 diff --git a/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.ts b/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.ts
-index 01692858bd8..70a2d5c887d 100644
+index 01692858bd8cffff94c3d5d415b96a986bb88f76..70a2d5c887d23fbbbf1acf98f8a3ca1790e96a9e 100644
 --- a/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.ts
 +++ b/src/agents/embedded-agent-runner/run/incomplete-turn-resolution.ts
 @@ -1,5 +1,6 @@
@@ -244,7 +244,7 @@ index 01692858bd8..70a2d5c887d 100644
      (failureFacts
        ? (failureFacts.requestFailureText ??
 diff --git a/src/agents/embedded-agent-runner/run/model-setup.ts b/src/agents/embedded-agent-runner/run/model-setup.ts
-index b56ccacdb65..83eb761dd32 100644
+index b56ccacdb65c7ea667d579c92479bb3b998ed4d5..83eb761dd326f9f3911f56f209241f4aeb6f72fd 100644
 --- a/src/agents/embedded-agent-runner/run/model-setup.ts
 +++ b/src/agents/embedded-agent-runner/run/model-setup.ts
 @@ -34,7 +34,7 @@ import {
@@ -266,7 +266,7 @@ index b56ccacdb65..83eb761dd32 100644
            modelId,
            ...(requestStreamTransportOverrides
 diff --git a/src/agents/embedded-agent-runner/run/runtime-preparation.ts b/src/agents/embedded-agent-runner/run/runtime-preparation.ts
-index 2f81463d7db..939a08068a3 100644
+index 2f81463d7dbfcf24a7a3b70d6450513716b220cb..939a08068a33684cf9def15bfcb403e9df61c028 100644
 --- a/src/agents/embedded-agent-runner/run/runtime-preparation.ts
 +++ b/src/agents/embedded-agent-runner/run/runtime-preparation.ts
 @@ -131,7 +131,7 @@ export async function prepareEmbeddedRunTransport(input: {
@@ -287,7 +287,7 @@ index 2f81463d7db..939a08068a3 100644
    const preparedAuthPlan = await prepareEmbeddedRunAuthPlan({
      assertCurrent: input.assertCurrent,
 diff --git a/src/agents/embedded-agent-runner/run/types.ts b/src/agents/embedded-agent-runner/run/types.ts
-index b49db3fcbfb..2d1f43a13d2 100644
+index b49db3fcbfb9ccbe7b88574fe677b3d0d21662f0..2d1f43a13d22fdd343b171b003f0883d40461c05 100644
 --- a/src/agents/embedded-agent-runner/run/types.ts
 +++ b/src/agents/embedded-agent-runner/run/types.ts
 @@ -308,6 +308,11 @@ export type EmbeddedRunAttemptParams = EmbeddedRunAttemptBase & {
@@ -312,7 +312,7 @@ index b49db3fcbfb..2d1f43a13d2 100644
    promptCache?: ContextEnginePromptCacheInfo;
    contextBudgetStatus?: SessionContextBudgetStatus;
 diff --git a/src/agents/harness/availability.ts b/src/agents/harness/availability.ts
-index f9d73f2375c..40d71716a50 100644
+index f9d73f2375c2c8ce53d669fef126610a544ebca7..40d71716a5030e49fe255d63e24341e8a6b34c54 100644
 --- a/src/agents/harness/availability.ts
 +++ b/src/agents/harness/availability.ts
 @@ -12,6 +12,8 @@ type AgentHarnessAvailabilityParams = Parameters<typeof resolveAgentHarnessPolic
@@ -335,7 +335,7 @@ index f9d73f2375c..40d71716a50 100644
    if (params.provider === undefined) {
      return { kind: "available", policy };
 diff --git a/src/agents/harness/host-bound-tool.ts b/src/agents/harness/host-bound-tool.ts
-index d5edf21b59b..c8957398434 100644
+index d5edf21b59b0bf6301ca88e1cbe09ec1513c0ed8..c8957398434be08ebcc3161cc03bb40acebb3e8d 100644
 --- a/src/agents/harness/host-bound-tool.ts
 +++ b/src/agents/harness/host-bound-tool.ts
 @@ -15,6 +15,7 @@ import type { AnyAgentTool } from "../tools/common.js";
@@ -355,7 +355,7 @@ index d5edf21b59b..c8957398434 100644
      .map((tool) =>
        gateBoundTool(
 diff --git a/src/agents/harness/host-capability-types.ts b/src/agents/harness/host-capability-types.ts
-index 1c676d7822c..3ab6a450365 100644
+index 1c676d7822c24ddb61768090844c30dd14629362..3ab6a4503658be28836552c4237b478a4ebe93ca 100644
 --- a/src/agents/harness/host-capability-types.ts
 +++ b/src/agents/harness/host-capability-types.ts
 @@ -200,10 +200,40 @@ export type AgentHarnessHostCapabilities = Readonly<{
@@ -425,7 +425,7 @@ index 1c676d7822c..3ab6a450365 100644
 +  | "successfulCronAdds"
 +>;
 diff --git a/src/agents/harness/host-capability.ts b/src/agents/harness/host-capability.ts
-index 6c7cea2052c..4c4271adfe0 100644
+index 6c7cea2052c51b39fc5d5895f171b3c72080b806..4c4271adfe0695d50fe295842853145060d77e28 100644
 --- a/src/agents/harness/host-capability.ts
 +++ b/src/agents/harness/host-capability.ts
 @@ -20,13 +20,13 @@ import { bindUserTurnTranscriptAnnotation } from "../../sessions/user-turn-trans
@@ -688,7 +688,7 @@ index 6c7cea2052c..4c4271adfe0 100644
  }
 diff --git a/src/agents/harness/host-configured-mcp.test.ts b/src/agents/harness/host-configured-mcp.test.ts
 new file mode 100644
-index 00000000000..1b91fa3caaa
+index 0000000000000000000000000000000000000000..1b91fa3caaaa2d71ffec98800d74158ecc486fc1
 --- /dev/null
 +++ b/src/agents/harness/host-configured-mcp.test.ts
 @@ -0,0 +1,772 @@
@@ -1466,7 +1466,7 @@ index 00000000000..1b91fa3caaa
 +});
 diff --git a/src/agents/harness/host-configured-mcp.ts b/src/agents/harness/host-configured-mcp.ts
 new file mode 100644
-index 00000000000..a195d2b94b9
+index 0000000000000000000000000000000000000000..a195d2b94b9185ced9ad218a8fee3aa784a39ea2
 --- /dev/null
 +++ b/src/agents/harness/host-configured-mcp.ts
 @@ -0,0 +1,274 @@
@@ -1745,7 +1745,7 @@ index 00000000000..a195d2b94b9
 +  };
 +}
 diff --git a/src/agents/harness/host-skills.ts b/src/agents/harness/host-skills.ts
-index 613104e9ff4..3217f432586 100644
+index 613104e9ff4b891028804ccac79bc5919b0f7a8c..3217f432586a6dbe8bce7206f83151745de58ea5 100644
 --- a/src/agents/harness/host-skills.ts
 +++ b/src/agents/harness/host-skills.ts
 @@ -6,14 +6,80 @@ import {
@@ -1831,7 +1831,7 @@ index 613104e9ff4..3217f432586 100644
    selections: readonly SkillLibrarySelection[],
 diff --git a/src/agents/harness/host-tool-settlement.ts b/src/agents/harness/host-tool-settlement.ts
 new file mode 100644
-index 00000000000..6ae891a780a
+index 0000000000000000000000000000000000000000..6ae891a780a74a3953a2696dac575573bbf581ee
 --- /dev/null
 +++ b/src/agents/harness/host-tool-settlement.ts
 @@ -0,0 +1,72 @@
@@ -1909,7 +1909,7 @@ index 00000000000..6ae891a780a
 +}
 diff --git a/src/agents/harness/host-turn-capability.ts b/src/agents/harness/host-turn-capability.ts
 new file mode 100644
-index 00000000000..0cdb0d89720
+index 0000000000000000000000000000000000000000..0cdb0d89720c01dad004eb7350f07978e9605600
 --- /dev/null
 +++ b/src/agents/harness/host-turn-capability.ts
 @@ -0,0 +1,56 @@
@@ -1971,7 +1971,7 @@ index 00000000000..0cdb0d89720
 +}
 diff --git a/src/agents/harness/host-turn-runtime.test.ts b/src/agents/harness/host-turn-runtime.test.ts
 new file mode 100644
-index 00000000000..836721c373d
+index 0000000000000000000000000000000000000000..836721c373d6a00d5ea946e2b29d3ce8114a581b
 --- /dev/null
 +++ b/src/agents/harness/host-turn-runtime.test.ts
 @@ -0,0 +1,345 @@
@@ -2322,7 +2322,7 @@ index 00000000000..836721c373d
 +});
 diff --git a/src/agents/harness/host-turn-runtime.ts b/src/agents/harness/host-turn-runtime.ts
 new file mode 100644
-index 00000000000..82ae5ab50bb
+index 0000000000000000000000000000000000000000..82ae5ab50bb7b9256adebe976ae54c96456c78d7
 --- /dev/null
 +++ b/src/agents/harness/host-turn-runtime.ts
 @@ -0,0 +1,695 @@
@@ -3022,7 +3022,7 @@ index 00000000000..82ae5ab50bb
 +  };
 +}
 diff --git a/src/agents/harness/provider-route-selection.test.ts b/src/agents/harness/provider-route-selection.test.ts
-index a81653f9e17..7d3f4a50475 100644
+index a81653f9e17152e72cf194f6b35d270a037a334e..7d3f4a504753bc04d0fdf4701986e20c2659c0cc 100644
 --- a/src/agents/harness/provider-route-selection.test.ts
 +++ b/src/agents/harness/provider-route-selection.test.ts
 @@ -15,8 +15,9 @@ import {
@@ -3108,7 +3108,7 @@ index a81653f9e17..7d3f4a50475 100644
 +  },
 +);
 diff --git a/src/agents/harness/selection-decision.ts b/src/agents/harness/selection-decision.ts
-index 461ab4b1ff4..29585c44176 100644
+index 461ab4b1ff471ca0c22468215f6600502279f4f7..29585c44176e6d3c73ea6dc10212d55b06c7199e 100644
 --- a/src/agents/harness/selection-decision.ts
 +++ b/src/agents/harness/selection-decision.ts
 @@ -27,6 +27,8 @@ export type AgentHarnessSelectionParams = {
@@ -3122,7 +3122,7 @@ index 461ab4b1ff4..29585c44176 100644
  export type AgentHarnessPreparedModelProvider = NonNullable<
 diff --git a/src/agents/harness/selection.revocation.cases.ts b/src/agents/harness/selection.revocation.cases.ts
 new file mode 100644
-index 00000000000..026f5d1abbe
+index 0000000000000000000000000000000000000000..026f5d1abbeded8e180d1f54566c8afaa57eb21d
 --- /dev/null
 +++ b/src/agents/harness/selection.revocation.cases.ts
 @@ -0,0 +1,184 @@
@@ -3311,7 +3311,7 @@ index 00000000000..026f5d1abbe
 +  );
 +}
 diff --git a/src/agents/harness/selection.test.ts b/src/agents/harness/selection.test.ts
-index e678259bf70..997b1371d57 100644
+index e678259bf7075538aff908e0432d20a58174459b..997b1371d5717fb1d4579666ddcdfa8534ca5cc7 100644
 --- a/src/agents/harness/selection.test.ts
 +++ b/src/agents/harness/selection.test.ts
 @@ -102,6 +102,7 @@ import {
@@ -3419,7 +3419,7 @@ index e678259bf70..997b1371d57 100644
    it.each(["workspace", "explicit cwd"] as const)(
      "binds native provenance to staged input before dispatch and preserves it on a suppressed retry (%s)",
 diff --git a/src/agents/harness/selection.ts b/src/agents/harness/selection.ts
-index c1ba1458efa..c0fd031b7b7 100644
+index c1ba1458efabe7001c39106319e143949478734c..c0fd031b7b748e88331d30d44e63b3c8c0f99f7b 100644
 --- a/src/agents/harness/selection.ts
 +++ b/src/agents/harness/selection.ts
 @@ -97,6 +97,13 @@ export function selectAgentHarness(params: AgentHarnessSelectionParams): AgentHa
@@ -3501,7 +3501,7 @@ index c1ba1458efa..c0fd031b7b7 100644
      } finally {
        modelExecution?.release();
 diff --git a/src/agents/harness/support.ts b/src/agents/harness/support.ts
-index 076dca28276..f6c680255e5 100644
+index 076dca282764ada411696cf407d41a4ff1565d76..f6c680255e59911d2f4ce9a23a6d70996fb628ef 100644
 --- a/src/agents/harness/support.ts
 +++ b/src/agents/harness/support.ts
 @@ -173,8 +173,14 @@ export function buildAgentHarnessSupportContext(
@@ -3521,8 +3521,836 @@ index 076dca28276..f6c680255e5 100644
      azureApiVersion:
        params.modelProvider?.azureApiVersion ?? configuredModelProvider?.azureApiVersion,
      request: params.modelProvider?.request ?? configuredModelProvider?.request,
+diff --git a/src/agents/model-auth-selected-credential.ts b/src/agents/model-auth-selected-credential.ts
+index 5d1fdcc297bf473631b4ba1e3e51a2c42cdfeb48..add289d39f9574fff745ce30305ad61c4462fd3e 100644
+--- a/src/agents/model-auth-selected-credential.ts
++++ b/src/agents/model-auth-selected-credential.ts
+@@ -3,7 +3,7 @@ import type { ProviderModelRouteAuthRequirement } from "../plugin-sdk/provider-m
+ import { resolveProviderModelRouteAuthRequirement } from "./provider-model-route-auth.js";
+ 
+ export type SelectedModelCredential =
+-  | { source: "harness" }
++  | { source: "harness"; requirement?: ProviderModelRouteAuthRequirement }
+   | ({ mode?: string; requirement?: ProviderModelRouteAuthRequirement; identityKey: string } & (
+       | { source: "profile"; profileId: string }
+       | { source: "direct"; provider: string }
+diff --git a/src/agents/model-catalog-decisions.ts b/src/agents/model-catalog-decisions.ts
+index 601d39a60f1d9fe85f1ec404ffc5ea20fef491d8..67f0fa43790278f53ff1b08b3d8148999b24257a 100644
+--- a/src/agents/model-catalog-decisions.ts
++++ b/src/agents/model-catalog-decisions.ts
+@@ -254,6 +254,7 @@ export function createModelCatalogDecisions(params: ModelCatalogDecisionParams)
+   });
+   const nativeEvaluator = prepareModelCatalogView({
+     ...params,
++    preparedAuthStore: authStore,
+     snapshot,
+     workspaceDir,
+     profileProvider,
+diff --git a/src/agents/model-catalog-native-auth.ts b/src/agents/model-catalog-native-auth.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..218c642139100ec0656e7bb2e45fb4ba9e36a260
+--- /dev/null
++++ b/src/agents/model-catalog-native-auth.ts
+@@ -0,0 +1,147 @@
++import { normalizeProviderId } from "@openclaw/model-catalog-core/provider-id";
++import { stripSelfProviderModelPrefix } from "@openclaw/model-catalog-core/provider-model-id-normalization";
++import {
++  createModelProviderRouteOverrideResolver,
++  resolveMergedModelProviderConfig,
++} from "../config/model-provider-config.js";
++import type { OpenClawConfig } from "../config/types.openclaw.js";
++import type { ProviderModelRouteCandidate } from "../plugin-sdk/provider-model-types.js";
++import type { PluginMetadataSnapshot } from "../plugins/plugin-metadata-snapshot.types.js";
++import { resolveProviderRefOwnership } from "../plugins/providers.js";
++import { hasDeclaredAuthProfileSelection } from "./auth-profiles/order.js";
++import type { AuthProfileStore } from "./auth-profiles/types.js";
++import { buildAgentHarnessSupportContext } from "./harness/support.js";
++import type { AgentHarness, AgentHarnessSupportContext } from "./harness/types.js";
++import type { ModelAuthAvailabilityEvaluation } from "./model-auth-availability.js";
++import { hasAuthoredProviderRequestParams } from "./model-extra-params.js";
++import { splitTrailingAuthProfile } from "./model-ref-profile.js";
++import { resolveProviderIdForAuth } from "./provider-auth-aliases.js";
++
++type NativeCatalogAuth =
++  | { kind: "unmanaged" }
++  | { kind: "host"; evaluation: ModelAuthAvailabilityEvaluation }
++  | { kind: "bootstrap"; route: ProviderModelRouteCandidate; support: AgentHarnessSupportContext };
++
++/** Metadata opt-in chooses the native auth owner, never supplies account presence. */
++export function prepareConfiguredNativeCatalogAuth(params: {
++  cfg: OpenClawConfig;
++  agentId: string;
++  workspaceDir?: string;
++  metadataSnapshot: PluginMetadataSnapshot;
++  preparedAuthStore?: AuthProfileStore;
++  preferredProfileId?: string;
++  pinnedProfileId?: string;
++  profileProvider?: string;
++  provider: string;
++  modelId: string;
++  runtime: string;
++  host: ModelAuthAvailabilityEvaluation;
++  contextManagement?: AgentHarness["contextManagement"];
++}): NativeCatalogAuth {
++  const { host, provider, runtime } = params;
++  const configured = resolveMergedModelProviderConfig(params.cfg, provider);
++  const route =
++    host.routeResolution?.kind === "routes" && host.routeResolution.routes.length === 1
++      ? host.routeResolution.routes[0]
++      : undefined;
++  if (
++    configured?.agentRuntime?.id !== runtime ||
++    route?.authRequirement !== "subscription" ||
++    !route.runtimePolicy?.compatibleIds.includes(runtime)
++  ) {
++    return { kind: "unmanaged" };
++  }
++  const lookup = {
++    config: params.cfg,
++    workspaceDir: params.workspaceDir,
++    metadataSnapshot: params.metadataSnapshot,
++  };
++  const sameProvider =
++    !params.profileProvider ||
++    resolveProviderIdForAuth(params.profileProvider, lookup) ===
++      resolveProviderIdForAuth(provider, lookup);
++  if (
++    configured.apiKey !== undefined ||
++    configured.auth !== undefined ||
++    params.preparedAuthStore === undefined ||
++    (sameProvider && (params.preferredProfileId || params.pinnedProfileId)) ||
++    host.selectedCredential ||
++    host.selectedAuthMode ||
++    host.selectedProfileId ||
++    host.availabilityAuthoritative ||
++    host.unavailableReason !== "missing-auth" ||
++    route.requestTransportOverrides !== "none" ||
++    hasDeclaredAuthProfileSelection({
++      cfg: params.cfg,
++      provider,
++      store: params.preparedAuthStore,
++      authAliasLookupParams: lookup,
++    })
++  ) {
++    // A native row is metadata, not an escape from a rejected/filtered account.
++    // Preserve positive host decisions and make negative decisions binding at spawn.
++    return {
++      kind: "host",
++      evaluation:
++        host.availability === false && !host.availabilityAuthoritative
++          ? { ...host, availabilityAuthoritative: true }
++          : host,
++    };
++  }
++  return {
++    kind: "bootstrap",
++    route,
++    support: buildAgentHarnessSupportContext({
++      config: params.cfg,
++      agentId: params.agentId,
++      provider,
++      modelId: params.modelId,
++      requestedRuntime: runtime,
++      contextManagement: params.contextManagement,
++      preparedModelProvider: true,
++      providerOwnership: resolveProviderRefOwnership({ provider, ...lookup }),
++      modelProvider: {
++        ...route,
++        preparedAuth: { source: "harness", requirement: route.authRequirement },
++      },
++    }),
++  };
++}
++
++/** Captured host binding stays separate from live native account observation. */
++export function hasAuthoredCatalogHostBinding(
++  params: Parameters<typeof prepareConfiguredNativeCatalogAuth>[0],
++): boolean {
++  const provider = params.provider;
++  const sameProvider =
++    !params.profileProvider || normalizeProviderId(params.profileProvider) === provider;
++  const configured = resolveMergedModelProviderConfig(params.cfg, provider);
++  const modelKey = (id: string) =>
++    stripSelfProviderModelPrefix(provider, splitTrailingAuthProfile(id).model.trim()).trim();
++  // This view captures configuration; native account readiness remains live below.
++  return Boolean(
++    (sameProvider && params.preferredProfileId) ||
++    (sameProvider && params.pinnedProfileId) ||
++    configured?.api ||
++    configured?.baseUrl ||
++    configured?.apiKey ||
++    configured?.auth ||
++    configured?.models?.some(
++      (model) => modelKey(model.id) === modelKey(params.modelId) && (model.api || model.baseUrl),
++    ) ||
++    Object.keys(params.cfg.auth?.order ?? {}).some((id) => normalizeProviderId(id) === provider) ||
++    Object.values(params.cfg.auth?.profiles ?? {}).some(
++      (profile) => normalizeProviderId(profile.provider) === provider,
++    ) ||
++    createModelProviderRouteOverrideResolver({
++      authoredConfig: params.cfg,
++      provider,
++    })(params.modelId) === "present" ||
++    hasAuthoredProviderRequestParams({
++      config: params.cfg,
++      provider,
++      modelId: params.modelId,
++      agentId: params.agentId,
++    }),
++  );
++}
+diff --git a/src/agents/model-catalog-view.test.ts b/src/agents/model-catalog-view.test.ts
+index c49540c7b8611f0f621028cf124d0525ac388550..c79f0171a30cd621ca233ccf68e804ef4aa0dfa0 100644
+--- a/src/agents/model-catalog-view.test.ts
++++ b/src/agents/model-catalog-view.test.ts
+@@ -1,8 +1,10 @@
+ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import type { ModelProviderConfig } from "../config/types.models.js";
+ import type { OpenClawConfig } from "../config/types.openclaw.js";
++import type { ProviderModelRouteCandidate } from "../plugin-sdk/provider-model-types.js";
+ import { createPluginMetadataSnapshotFixture } from "../plugins/plugin-metadata.test-support.js";
+ import * as providerPolicySurface from "../plugins/provider-policy-surface.js";
++import type { AuthProfileStore } from "./auth-profiles/types.js";
+ import type { ModelAuthAvailabilityEvaluation } from "./model-auth-availability.js";
+ import {
+   harnessRegistry,
+@@ -426,3 +428,199 @@ it.each([
+     expect(view.selectRuntimeEntry({ entry: base, runtimeId, allowApiFallback })).toEqual(selected);
+   },
+ );
++
++describe("metadata-only native subscription opt-in", () => {
++  function fixture() {
++    const route: ProviderModelRouteCandidate = {
++      api: "anthropic-messages",
++      baseUrl: "https://native.invalid",
++      authRequirement: "subscription",
++      requestTransportOverrides: "none",
++      runtimePolicy: { compatibleIds: ["native-test"] },
++    };
++    const cfg = providerConfig("custom", {
++      api: route.api,
++      baseUrl: route.baseUrl,
++      models: [model("native-model")],
++      agentRuntime: { id: "native-test" },
++    });
++    const store: AuthProfileStore = { version: 1, profiles: {} };
++    const read = vi.fn(
++      subscriptionReadiness as () => ReturnType<typeof subscriptionReadiness> | undefined,
++    );
++    const registry = nativeRegistry(read);
++    const supports = vi
++      .spyOn(registry.agentHarnesses[0]!.harness, "supports")
++      .mockImplementation((ctx) => ({
++        supported:
++          ctx.providerOwnerStatus === "owned" &&
++          ctx.providerOwnerPluginIds?.length === 1 &&
++          ctx.providerOwnerPluginIds[0] === "native-test" &&
++          ctx.modelProvider?.api === "anthropic-messages" &&
++          ctx.modelProvider.baseUrl === "https://native.invalid" &&
++          ctx.modelProvider.preparedAuth?.source === "harness" &&
++          ctx.modelProvider.preparedAuth.requirement === "subscription" &&
++          ctx.modelProvider.requestTransportOverrides === "none" &&
++          ctx.modelProvider.endpointOverrides === "present" &&
++          ctx.modelProvider.runtimePolicy?.compatibleIds.includes("native-test") === true,
++      }));
++    const host: ModelAuthAvailabilityEvaluation = {
++      availability: false,
++      unavailableReason: "missing-auth",
++      routeResolution: { kind: "routes", routes: [route] },
++      selectedRoute: route,
++    };
++    const options: ViewOptions = {
++      ...facts(cfg),
++      snapshot: snapshot([nativeEntry]),
++      preparedAuthStore: store,
++      observationConfig: cfg,
++      isCurrent: () => true,
++      pluginRegistry: registry,
++      metadataSnapshot: createPluginMetadataSnapshotFixture({
++        plugins: [{ id: "native-test", providers: ["custom"] }],
++      }),
++    };
++    return {
++      cfg,
++      store,
++      route,
++      host,
++      read,
++      supports,
++      registry,
++      options,
++      evaluate: () =>
++        prepareModelCatalogView(options).evaluateNative(nativeEntry, host, "native-test"),
++    };
++  }
++  it("retains the exact route and checks current account evidence with complete support facts", () => {
++    const f = fixture();
++    const view = prepareModelCatalogView(f.options);
++    const evaluate = () => view.evaluateNative(nativeEntry, f.host, "native-test");
++    expect(evaluate()).toMatchObject({
++      availability: true,
++      availabilityAuthoritative: true,
++      selectedAuthMode: "oauth",
++      selectedRoute: f.route,
++      runtimeAuth: { id: "native-test", source: "native" },
++      selectedCredential: { source: "harness", requirement: "subscription" },
++    });
++    expect(f.read).toHaveBeenCalledWith(
++      expect.objectContaining({
++        config: f.cfg,
++        agentId: "main",
++        agentDir: f.options.agentDir,
++        workspaceDir: f.options.workspaceDir,
++        provider: "custom",
++        modelId: "native-model",
++      }),
++    );
++    expect(f.supports).toHaveBeenCalledOnce();
++    f.read.mockReturnValue(undefined);
++    expect(evaluate()).toMatchObject({ availability: false, runtimeAuth: { id: "native-test" } });
++    f.read.mockReturnValue({ accountType: "api", authMode: "api_key" });
++    expect(evaluate()).toMatchObject({ availability: false });
++    f.read.mockReturnValue(subscriptionReadiness());
++    f.options.isCurrent = () => false;
++    expect(
++      prepareModelCatalogView(f.options).evaluateNative(nativeEntry, f.host, "native-test"),
++    ).toMatchObject({ availability: false });
++    delete f.registry.agentHarnesses[0]!.harness.readModelCatalogReadiness;
++    f.options.isCurrent = () => true;
++    expect(f.evaluate()).toMatchObject({ availability: false });
++  });
++  it.each([
++    "literal",
++    "empty key",
++    "secret ref",
++    "auth mode",
++    "empty order",
++    "missing ordered profile",
++    "expired profile",
++    "missing profile",
++    "config profile",
++    "pinned",
++    "preferred",
++    "direct",
++    "profile",
++    "authoritative rejection",
++    "wrong runtime",
++    "api route",
++    "wrong policy",
++    "missing store",
++  ])("never replaces declared or incompatible auth: %s", (kind) => {
++    const f = fixture(),
++      provider = f.cfg.models!.providers!.custom!;
++    if (kind === "literal") provider.apiKey = "synthetic-test-only";
++    if (kind === "empty key") provider.apiKey = "";
++    if (kind === "secret ref")
++      provider.apiKey = { source: "env", provider: "default", id: "TEST_MISSING_KEY" };
++    if (kind === "auth mode") provider.auth = "token";
++    if (kind === "empty order") f.cfg.auth = { order: { custom: [] } };
++    if (kind === "missing ordered profile") f.store.order = { custom: ["custom:missing"] };
++    if (kind === "expired profile")
++      f.store.profiles.x = { type: "token", provider: "custom", token: "synthetic", expires: 1 };
++    if (kind === "missing profile") f.store.profiles.x = { type: "api_key", provider: "custom" };
++    if (kind === "config profile")
++      f.cfg.auth = { profiles: { x: { provider: "custom", mode: "token" } } };
++    if (kind === "pinned") f.options.pinnedProfileId = "custom:x";
++    if (kind === "preferred") f.options.preferredProfileId = "custom:x";
++    if (kind === "direct") {
++      f.host.selectedAuthMode = "token";
++      f.host.selectedCredential = {
++        source: "direct",
++        provider: "custom",
++        identityKey: "direct:custom",
++      };
++    }
++    if (kind === "profile") {
++      f.host.selectedAuthMode = "token";
++      f.host.selectedCredential = {
++        source: "profile",
++        profileId: "custom:x",
++        identityKey: "profile:custom:x",
++      };
++    }
++    if (kind === "authoritative rejection") f.host.availabilityAuthoritative = true;
++    if (kind === "wrong runtime") provider.agentRuntime = { id: "other" };
++    if (kind === "api route") f.route.authRequirement = "api-key";
++    if (kind === "wrong policy") f.route.runtimePolicy = { compatibleIds: ["other"] };
++    if (kind === "missing store") delete f.options.preparedAuthStore;
++    expect(f.evaluate()).toMatchObject(f.host);
++    expect(f.evaluate().runtimeAuth).toBeUndefined();
++    expect(f.read).not.toHaveBeenCalled();
++  });
++  it.each(["ambiguous owner", "modified endpoint", "request override"])(
++    "retains strict support rejection for %s",
++    (kind) => {
++      const f = fixture();
++      if (kind === "ambiguous owner")
++        f.options.metadataSnapshot = createPluginMetadataSnapshotFixture({
++          plugins: [
++            { id: "native-test", providers: ["custom"] },
++            { id: "second", providers: ["custom"] },
++          ],
++        });
++      if (kind === "modified endpoint") f.route.baseUrl = "https://modified.invalid";
++      if (kind === "request override")
++        f.cfg.models!.providers!.custom!.request = {
++          proxy: { mode: "explicit-proxy", url: "http://proxy.invalid" },
++        };
++      expect(f.evaluate().availability).toBe(false);
++      expect(f.read).not.toHaveBeenCalled();
++    },
++  );
++  it("keeps another provider session pin outside the native account scope", () => {
++    const f = fixture();
++    f.options.profileProvider = "unrelated";
++    f.options.pinnedProfileId = "unrelated:account";
++    f.options.preferredProfileId = "unrelated:account";
++    expect(f.evaluate().availability).toBe(true);
++  });
++  it("does not treat an unrelated account as this provider's auth intent", () => {
++    const f = fixture();
++    f.store.profiles.x = { provider: "unrelated", type: "api_key", key: "synthetic-only" };
++    expect(f.evaluate().availability).toBe(true);
++  });
++});
+diff --git a/src/agents/model-catalog-view.ts b/src/agents/model-catalog-view.ts
+index b8292afda19735b3267b1a76b30c9f26f7f127ae..69234129176da604362393ceee1c054e190c780d 100644
+--- a/src/agents/model-catalog-view.ts
++++ b/src/agents/model-catalog-view.ts
+@@ -1,11 +1,6 @@
+ /** Keeps public and private runtime projections on the same captured catalog. */
+ import { normalizeProviderId } from "@openclaw/model-catalog-core/provider-id";
+-import { stripSelfProviderModelPrefix } from "@openclaw/model-catalog-core/provider-model-id-normalization";
+ import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
+-import {
+-  createModelProviderRouteOverrideResolver,
+-  resolveMergedModelProviderConfig,
+-} from "../config/model-provider-config.js";
+ import type { SessionEntry } from "../config/sessions.js";
+ import type { OpenClawConfig } from "../config/types.openclaw.js";
+ import type { ProviderModelRouteSource } from "../plugin-sdk/provider-model-types.js";
+@@ -21,18 +16,20 @@ import {
+   resolveNativeModelPrimary,
+   resolveAgentWorkspaceDir,
+ } from "./agent-scope.js";
++import type { AuthProfileStore } from "./auth-profiles/types.js";
+ import { DEFAULT_PROVIDER } from "./defaults.js";
+ import { resolveAgentHarnessPolicy } from "./harness/policy.js";
+ import type { ModelAuthAvailabilityEvaluation } from "./model-auth-availability.js";
+-import { resolveSelectedModelCredential } from "./model-auth-selected-credential.js";
++import {
++  hasAuthoredCatalogHostBinding,
++  prepareConfiguredNativeCatalogAuth,
++} from "./model-catalog-native-auth.js";
+ import {
+   projectModelCatalogEntryForRoute,
+   createConfiguredModelCatalogOverridesResolver,
+   type ModelCatalogRouteProjection,
+ } from "./model-catalog-route.js";
+ import type { ModelCatalogEntry, ModelCatalogSnapshot } from "./model-catalog.types.js";
+-import { hasAuthoredProviderRequestParams } from "./model-extra-params.js";
+-import { splitTrailingAuthProfile } from "./model-ref-profile.js";
+ import type { ModelRef } from "./model-ref-shared.js";
+ import { buildConfiguredModelCatalog as buildInventoryCatalog } from "./model-selection-shared.js";
+ import {
+@@ -40,6 +37,7 @@ import {
+   RUNTIME_MODEL_VISIBILITY_NORMALIZATION,
+ } from "./model-visibility-policy.js";
+ import { createModelCatalogIdentityKeyResolver } from "./openai-model-routes.js";
++import { resolveProviderModelRouteAuthRequirement } from "./provider-model-route-auth.js";
+ 
+ type ModelCatalogBrowseView = "default" | "configured" | "provider-config" | "all";
+ 
+@@ -205,6 +203,7 @@ export function prepareModelCatalogView(params: {
+   pluginRegistry?: PluginRegistry;
+   isCurrent?: () => boolean;
+   observationConfig?: OpenClawConfig;
++  preparedAuthStore?: AuthProfileStore;
+   preferredProfileId?: string;
+   pinnedProfileId?: string;
+   profileProvider?: string;
+@@ -324,55 +323,32 @@ export function prepareModelCatalogView(params: {
+         entry.nativeRuntime === runtime ||
+         routes.variantsOf(entry)?.some((variant) => variant.nativeRuntime === runtime) === true;
+       const provider = normalizeProviderId(entry.provider);
++      const authParams = { ...params, provider, modelId: entry.id, runtime, host };
+       if (prepared.hostConfigured === undefined) {
+-        const sameProvider =
+-          !params.profileProvider || normalizeProviderId(params.profileProvider) === provider;
+-        const configured = resolveMergedModelProviderConfig(params.cfg, provider);
+-        const modelKey = (id: string) =>
+-          stripSelfProviderModelPrefix(provider, splitTrailingAuthProfile(id).model.trim()).trim();
+-        // This view captures configuration; native account readiness remains live below.
+-        prepared.hostConfigured = Boolean(
+-          (sameProvider && params.preferredProfileId) ||
+-          (sameProvider && params.pinnedProfileId) ||
+-          configured?.api ||
+-          configured?.baseUrl ||
+-          configured?.apiKey ||
+-          configured?.auth ||
+-          configured?.models?.some(
+-            (model) => modelKey(model.id) === modelKey(entry.id) && (model.api || model.baseUrl),
+-          ) ||
+-          Object.keys(params.cfg.auth?.order ?? {}).some(
+-            (id) => normalizeProviderId(id) === provider,
+-          ) ||
+-          Object.values(params.cfg.auth?.profiles ?? {}).some(
+-            (profile) => normalizeProviderId(profile.provider) === provider,
+-          ) ||
+-          createModelProviderRouteOverrideResolver({
+-            authoredConfig: params.cfg,
+-            provider,
+-          })(entry.id) === "present" ||
+-          hasAuthoredProviderRequestParams({
+-            config: params.cfg,
+-            provider,
+-            modelId: entry.id,
+-            agentId: params.agentId,
+-          }),
+-        );
++        prepared.hostConfigured = hasAuthoredCatalogHostBinding(authParams);
++      }
++      const registry = params.observationConfig
++        ? params.pluginRegistry
++        : (params.pluginRegistry ?? getActivePluginRegistry());
++      const harness = registry?.agentHarnesses.find(
++        (registration) => registration.harness.id === runtime,
++      )?.harness;
++      const nativeAuth = prepareConfiguredNativeCatalogAuth({
++        ...authParams,
++        contextManagement: harness?.contextManagement,
++      });
++      if (nativeAuth.kind === "host") {
++        return nativeAuth.evaluation;
+       }
++      const nativeRoute = nativeAuth.kind === "bootstrap" ? nativeAuth.route : undefined;
+       // Native account evidence cannot replace an authored host binding or live host credentials.
+       if (
+-        prepared.hostConfigured ||
++        (prepared.hostConfigured && !nativeRoute) ||
+         (host.selectedAuthMode &&
+           (host.selectedCredential?.source !== "harness" || !observedNative))
+       ) {
+         return host;
+       }
+-      const registry = params.observationConfig
+-        ? params.pluginRegistry
+-        : (params.pluginRegistry ?? getActivePluginRegistry());
+-      const harness = registry?.agentHarnesses.find(
+-        (registration) => registration.harness.id === runtime,
+-      )?.harness;
+       if (
+         !harness?.readModelCatalogReadiness &&
+         !observedNative &&
+@@ -386,16 +362,21 @@ export function prepareModelCatalogView(params: {
+         ready =
+           isCurrent() &&
+           harness?.authBootstrap === "harness" &&
+-          harness.supports({
+-            provider,
+-            modelId: entry.id,
+-            requestedRuntime: runtime,
+-            modelProvider: {
+-              preparedAuth: { source: "harness" },
+-              endpointOverrides: "none",
+-              requestTransportOverrides: "none",
+-            },
+-          }).supported;
++          (!nativeRoute || harness.readModelCatalogReadiness !== undefined) &&
++          harness.supports(
++            nativeAuth.kind === "bootstrap"
++              ? nativeAuth.support
++              : {
++                  provider,
++                  modelId: entry.id,
++                  requestedRuntime: runtime,
++                  modelProvider: {
++                    preparedAuth: { source: "harness" },
++                    endpointOverrides: "none",
++                    requestTransportOverrides: "none",
++                  },
++                },
++          ).supported;
+         const observation = ready
+           ? harness?.readModelCatalogReadiness?.({
+               config: params.observationConfig ?? params.cfg,
+@@ -406,7 +387,12 @@ export function prepareModelCatalogView(params: {
+               modelId: entry.id,
+             })
+           : undefined;
+-        ready = ready && (!harness?.readModelCatalogReadiness || observation !== undefined);
++        ready =
++          ready &&
++          (!harness?.readModelCatalogReadiness || observation !== undefined) &&
++          (!nativeRoute ||
++            resolveProviderModelRouteAuthRequirement(observation?.authMode) ===
++              nativeRoute.authRequirement);
+         authMode = ready ? observation?.authMode : undefined;
+       } catch {
+         // A failed/disposed owner supplies no account observation; do not infer host readiness.
+@@ -414,21 +400,23 @@ export function prepareModelCatalogView(params: {
+         authMode = undefined;
+       }
+       // A native catalog owner without an observation is unknown, not missing host API auth.
+-      const availability = observedNative
+-        ? ready
+-        : ready && harness?.readModelCatalogReadiness
+-          ? true
+-          : undefined;
++      const availability =
++        nativeRoute || observedNative
++          ? ready
++          : ready && harness?.readModelCatalogReadiness
++            ? true
++            : undefined;
+       return {
+         availability,
+         availabilityAuthoritative: true,
+-        routeResolution: null,
++        routeResolution: nativeRoute ? host.routeResolution : null,
++        ...(nativeRoute ? { selectedRoute: nativeRoute } : {}),
+         ...(host.requestedRuntimeId ? { requestedRuntimeId: host.requestedRuntimeId } : {}),
+         runtimeAuth: { id: runtime, source: "native" },
+-        selectedCredential: resolveSelectedModelCredential({
+-          provider,
+-          runtimeAuth: { id: runtime, source: "native" },
+-        }),
++        selectedCredential: {
++          source: "harness",
++          ...(nativeRoute ? { requirement: nativeRoute.authRequirement } : {}),
++        },
+         ...(authMode ? { selectedAuthMode: authMode } : {}),
+       };
+     },
+@@ -581,6 +569,9 @@ export async function loadPreparedModelCatalogView(
+     return {
+       ...prepareModelCatalogView({
+         cfg: owner.config,
++        preparedAuthStore: store,
++        pluginRegistry: owner.pluginRegistry,
++        observationConfig: owner.observationConfig,
+         agentId: params.agentId,
+         agentDir: owner.agentDir,
+         workspaceDir:
+diff --git a/src/agents/model-runtime-choice.native.test.ts b/src/agents/model-runtime-choice.native.test.ts
+index b8cb7abdce6375ee8b810682d58c831cd645ee31..bb89bc50fb2dc96354539e359d2538cb12d38526 100644
+--- a/src/agents/model-runtime-choice.native.test.ts
++++ b/src/agents/model-runtime-choice.native.test.ts
+@@ -3,6 +3,7 @@ import { prepareModelSelectionRuntime } from "../auto-reply/reply/model-runtime-
+ import type { SessionEntry } from "../config/sessions/types.js";
+ import type { OpenClawConfig } from "../config/types.openclaw.js";
+ import { createPluginMetadataSnapshotFixture } from "../plugins/plugin-metadata.test-support.js";
++import * as providerPolicySurface from "../plugins/provider-policy-surface.js";
+ import { createEmptyPluginRegistry } from "../plugins/registry-empty.js";
+ import { createDeferredCore } from "../shared/deferred.js";
+ import { withOpenClawTestState } from "../test-utils/openclaw-test-state.js";
+@@ -51,6 +52,7 @@ beforeEach(() => {
+   published.owner = undefined;
+ });
+ afterEach(() => {
++  vi.restoreAllMocks();
+   cliBackendsTesting.resetDepsForTest();
+   vi.unstubAllEnvs();
+ });
+@@ -726,3 +728,132 @@ it("renews an implicit native observation only when catalog preparation is allow
+     runtime: "native-test",
+   });
+ });
++
++it.each([
++  "ready",
++  "cold",
++  "unavailable",
++  "synthetic-marker",
++  "empty-order",
++  "expired-profile",
++  "config-only-profile",
++  "auth-rejected",
++  "valid-profile",
++] as const)(
++  "requires native subscription observation through the real choice entry (%s)",
++  async (state) => {
++    const runtime = "native-test";
++    const rejected = [
++      "valid-profile",
++      "empty-order",
++      "expired-profile",
++      "config-only-profile",
++      "auth-rejected",
++    ].includes(state);
++    let ready = state === "ready" || rejected;
++    const route = {
++      api: "anthropic-messages" as const,
++      baseUrl: "https://native.invalid",
++      authRequirement: "subscription" as const,
++      requestTransportOverrides: "none" as const,
++      runtimePolicy: { compatibleIds: [runtime] },
++    };
++    vi.spyOn(providerPolicySurface, "resolveDirectBundledProviderPolicySurface").mockImplementation(
++      (provider) =>
++        provider === "fixture"
++          ? {
++              resolveModelRoutes: () => ({
++                kind: "routes",
++                routes: [route],
++                defaultRuntimeId: runtime,
++              }),
++            }
++          : null,
++    );
++    const cfg: OpenClawConfig = {
++      ...configFor("fixture", route.baseUrl, { api: route.api }),
++      plugins: { entries: { [runtime]: { enabled: true } } },
++    };
++    cfg.models!.providers!.fixture!.agentRuntime = { id: runtime };
++    if (state === "empty-order") cfg.auth = { order: { fixture: [] } };
++    if (state === "config-only-profile")
++      cfg.auth = { profiles: { missing: { provider: "fixture", mode: "token" } } };
++    const entry: ModelCatalogEntry = {
++      provider: "fixture",
++      id: "model",
++      name: "Model",
++      api: route.api,
++      baseUrl: route.baseUrl,
++      ...(state === "cold" ? {} : { nativeRuntime: runtime }),
++    };
++    const read = vi.fn(() =>
++      ready ? { accountType: "subscription", authMode: "oauth" } : undefined,
++    );
++    const registry = harnessRegistry(runtime, {
++      authBootstrap: "harness",
++      readModelCatalogReadiness: read,
++      supports: (ctx) => ({
++        supported:
++          ctx.providerOwnerStatus === "owned" &&
++          ctx.modelProvider?.preparedAuth?.source === "harness" &&
++          ctx.modelProvider.preparedAuth.requirement === "subscription" &&
++          ctx.modelProvider.api === route.api &&
++          ctx.modelProvider.baseUrl === route.baseUrl &&
++          ctx.modelProvider.runtimePolicy?.compatibleIds.includes(runtime) === true,
++      }),
++    });
++    const renew = vi.fn(async () => {
++      ready = state === "cold";
++      const refreshed = { ...entry, nativeRuntime: runtime };
++      return { entries: [refreshed], routeVariants: [refreshed] };
++    });
++    const owner = {
++      ...createModelRuntimeChoiceOwnerFixture(cfg, () => true, {
++        pluginRegistry: registry,
++        modelCatalog: {
++          entries: [entry],
++          routeVariants: [entry],
++          providerOutcomes:
++            state === "auth-rejected" ? [{ provider: "fixture", status: "auth-rejected" }] : [],
++        },
++        metadataSnapshot: createPluginMetadataSnapshotFixture({
++          plugins: [{ id: runtime, providers: ["fixture"] }],
++        }),
++        authModes: state === "synthetic-marker" ? { fixture: "api_key" } : {},
++      }),
++      loadNativeModelCatalog: renew,
++    };
++    bindPreparedModelRuntimeAuth(owner, {
++      store: {
++        version: 1,
++        profiles:
++          state === "expired-profile" || state === "valid-profile"
++            ? {
++                expired: {
++                  provider: "fixture",
++                  type: "token",
++                  token: "synthetic-fixture",
++                  expires: state === "valid-profile" ? Date.now() + 60_000 : 1,
++                },
++              }
++            : {},
++      },
++    });
++    published.owner = owner;
++    const choice = await prepareModelChoice({
++      cfg,
++      agentId: "main",
++      raw: "fixture/model",
++      source: "override",
++      fallbacks: [],
++    });
++    expect(choice.kind).toBe(state === "ready" || state === "cold" ? "resolved" : "unavailable");
++    if (state === "synthetic-marker" || rejected) {
++      expect(read).not.toHaveBeenCalled();
++      expect(renew).not.toHaveBeenCalled();
++    } else {
++      expect(read).toHaveBeenCalled();
++      expect(renew).toHaveBeenCalledTimes(state === "ready" ? 0 : 1);
++    }
++  },
++);
+diff --git a/src/agents/model-runtime-choice.ts b/src/agents/model-runtime-choice.ts
+index 24413fecd0c8b4030a8adbe8df0bb03142524527..00aa84a9b6f34c2913ef9e3ba2be2a83c87c28e0 100644
+--- a/src/agents/model-runtime-choice.ts
++++ b/src/agents/model-runtime-choice.ts
+@@ -242,6 +242,16 @@ export async function prepareModelChoice(params: {
+             runtimeId: selectedRuntime,
+           });
+           if (nativeModel) {
++            // A native row supplies metadata, not compatibility with the selected credential.
++            if (
++              selectedRuntime &&
++              decisions.runtimeChoices(entry)?.includes(selectedRuntime) === false
++            ) {
++              return {
++                kind: "unavailable",
++                error: `The selected account or route is not supported by native runtime ${selectedRuntime} for ${key}.`,
++              };
++            }
+             return decisions.isCurrent()
+               ? { kind: "resolved", ref, model: nativeModel }
+               : {
+diff --git a/src/agents/prepared-model-runtime-config-stamp.test.ts b/src/agents/prepared-model-runtime-config-stamp.test.ts
+index 702acfc089ab3613f552d002fd11354609cac638..ec503a2a907d23c8422e0a65795f6902ac0ab560 100644
+--- a/src/agents/prepared-model-runtime-config-stamp.test.ts
++++ b/src/agents/prepared-model-runtime-config-stamp.test.ts
+@@ -23,6 +23,7 @@ import {
+   loadPreparedModelRuntimeAuth,
+   bindPreparedModelRuntimeAuth,
+ } from "./prepared-model-runtime-auth.js";
++import { withPreparedModelRuntimePluginGenerationScope } from "./prepared-model-runtime-generation-scope.js";
+ import {
+   acquireReadOnlyPreparedModelRuntime,
+   acquireAgentRunPreparedModelRuntime,
+@@ -277,6 +278,16 @@ describe("prepared model runtime config stamps", () => {
+     );
+     observations.delete(discovery.config);
+     expect(evaluate(advanced).availability).toBe(false);
++    await using lease = await acquireAgentRunPreparedModelRuntime({ ...input, config: nextConfig });
++    expect(lease.snapshot.config).not.toBe(lease.snapshot.observationConfig);
++    await withPreparedModelRuntimePluginGenerationScope(
++      lease.pluginGeneration,
++      () =>
++        lease.snapshot.loadNativeModelCatalog!({ provider: "custom", modelId: "model", runtime }),
++      () => lease.snapshot,
++    );
++    expect(loadModelCatalog.mock.calls.at(-1)![0].config).toBe(advanced.observationConfig);
++    expect(evaluate(advanced).availability).toBe(true);
+   });
+ 
+   it("resolves startup config inside the serialized publication", async () => {
+diff --git a/src/agents/prepared-model-runtime.catalog-access.ts b/src/agents/prepared-model-runtime.catalog-access.ts
+index bc71fbe237a3b463ded644c5662761d8eca17cc6..c3df1524332abaa55991eda3f5b28efc85b54946 100644
+--- a/src/agents/prepared-model-runtime.catalog-access.ts
++++ b/src/agents/prepared-model-runtime.catalog-access.ts
+@@ -355,7 +355,7 @@ export function createPersistentModelCatalogAccess(
+         : params.isCurrent();
+     };
+     const input = borrowed
+-      ? { ...params.agentFacts.input, config: borrowed.config }
++      ? { ...params.agentFacts.input, config: borrowed.observationConfig ?? borrowed.config }
+       : params.agentFacts.input;
+     const capturedCatalog = borrowed
+       ? (readCapturedPreparedModelRuntimeCatalog(borrowed) ?? borrowed.modelCatalog)
 diff --git a/src/agents/provider-model-route-auth.ts b/src/agents/provider-model-route-auth.ts
-index 8df0aeed6ad..f99907f0d3a 100644
+index 8df0aeed6add759d11cc44c79a5d63cd54973b70..f99907f0d3a3180b6fe727bbaf7633e8236fd9d0 100644
 --- a/src/agents/provider-model-route-auth.ts
 +++ b/src/agents/provider-model-route-auth.ts
 @@ -304,7 +304,7 @@ export function selectProviderModelRouteAuth(params: {
@@ -3535,7 +4363,7 @@ index 8df0aeed6ad..f99907f0d3a 100644
  }): ProviderModelRouteAuthDecision {
    const requiredProfile =
 diff --git a/src/agents/runtime-plan/auth.ts b/src/agents/runtime-plan/auth.ts
-index 104ccab6d00..32b5b0da55f 100644
+index 104ccab6d00898ad1336f9ac89a17a8b2da7e884..32b5b0da55f4a9274487911ed066fb70d4971eac 100644
 --- a/src/agents/runtime-plan/auth.ts
 +++ b/src/agents/runtime-plan/auth.ts
 @@ -5,7 +5,7 @@ import {
@@ -3579,7 +4407,7 @@ index 104ccab6d00..32b5b0da55f 100644
 +  );
 +}
 diff --git a/src/agents/runtime-plan/prepare-auth.test.ts b/src/agents/runtime-plan/prepare-auth.test.ts
-index 97eac083c81..f393c3d7a3e 100644
+index 97eac083c81589548e893d9a80e486af3191fa95..f393c3d7a3ea2a9cbf43ba812dff188aabee75c5 100644
 --- a/src/agents/runtime-plan/prepare-auth.test.ts
 +++ b/src/agents/runtime-plan/prepare-auth.test.ts
 @@ -782,3 +782,141 @@ it("does not reuse routed plans for other compaction models", () => {
@@ -3725,7 +4553,7 @@ index 97eac083c81..f393c3d7a3e 100644
 +  );
 +});
 diff --git a/src/agents/runtime-plan/prepare-auth.ts b/src/agents/runtime-plan/prepare-auth.ts
-index a20ee80383a..85d4241cdfb 100644
+index a20ee80383a0263cedd7261a6238880d3161bc9f..85d4241cdfb44c5c511260c741106b7d14c0a4c7 100644
 --- a/src/agents/runtime-plan/prepare-auth.ts
 +++ b/src/agents/runtime-plan/prepare-auth.ts
 @@ -11,6 +11,7 @@ import {
@@ -3839,7 +4667,7 @@ index a20ee80383a..85d4241cdfb 100644
    }
    if (routeAuthDecision.kind !== "selected") {
 diff --git a/src/plugin-sdk/agent-harness-runtime.ts b/src/plugin-sdk/agent-harness-runtime.ts
-index 96b823259d2..4a476fa8b8e 100644
+index 96b823259d26c519bf7b3e6eb9112bd88422e4a2..4a476fa8b8e64ab7116df26a504c3991cfbfb6f0 100644
 --- a/src/plugin-sdk/agent-harness-runtime.ts
 +++ b/src/plugin-sdk/agent-harness-runtime.ts
 @@ -132,6 +132,7 @@ export {
@@ -3851,7 +4679,7 @@ index 96b823259d2..4a476fa8b8e 100644
    AgentHarness,
    AgentHarnessV2,
 diff --git a/src/plugins/plugin-instance-module-loader.ts b/src/plugins/plugin-instance-module-loader.ts
-index 4ed38478f53..273621c87b6 100644
+index 4ed38478f53c74b741e50f0c1128a3bfb7aadd32..273621c87b600b788b0a5223e7b0fc620ffbc3c7 100644
 --- a/src/plugins/plugin-instance-module-loader.ts
 +++ b/src/plugins/plugin-instance-module-loader.ts
 @@ -7,6 +7,7 @@ import type { JitiOptions, JitiResolveOptions } from "jiti";
@@ -3907,7 +4735,7 @@ index 4ed38478f53..273621c87b6 100644
      argv1: process.argv[1],
 diff --git a/src/plugins/provider-model-routes.third-party.test.ts b/src/plugins/provider-model-routes.third-party.test.ts
 new file mode 100644
-index 00000000000..a4169abaef5
+index 0000000000000000000000000000000000000000..a4169abaef5ff0f3be08c2364fa0556504c6a9df
 --- /dev/null
 +++ b/src/plugins/provider-model-routes.third-party.test.ts
 @@ -0,0 +1,316 @@
@@ -4228,7 +5056,7 @@ index 00000000000..a4169abaef5
 +  });
 +});
 diff --git a/src/plugins/provider-model-routes.ts b/src/plugins/provider-model-routes.ts
-index a253c833d24..43fed6bc6b0 100644
+index a253c833d244ab4235191adf32b848e384c9754e..43fed6bc6b02f7d3be2c1919e690b8fe012c3167 100644
 --- a/src/plugins/provider-model-routes.ts
 +++ b/src/plugins/provider-model-routes.ts
 @@ -26,6 +26,7 @@ import {
@@ -4259,7 +5087,7 @@ index a253c833d24..43fed6bc6b0 100644
    if (!resolveModelRoutes) {
      return () => null;
 diff --git a/src/plugins/provider-public-artifacts.ts b/src/plugins/provider-public-artifacts.ts
-index c199a94cd6f..37e18f8f836 100644
+index c199a94cd6f72157bb791a51ef451fa470b2b7ad..37e18f8f8367c3541361fd64400565d61f1c7d17 100644
 --- a/src/plugins/provider-public-artifacts.ts
 +++ b/src/plugins/provider-public-artifacts.ts
 @@ -4,11 +4,19 @@ import type { OpenClawConfig } from "../config/types.openclaw.js";

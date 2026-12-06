@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  CLAUDE_NATIVE_AUTH_MARKER,
   CLAUDE_NATIVE_BASE_URL,
   CLAUDE_NATIVE_DEFAULT_MODEL_REF,
   CLAUDE_NATIVE_PROVIDER_ID,
@@ -60,9 +59,8 @@ describe("buildClaudeNativeProvider", () => {
     );
     expect(catalog && "provider" in catalog ? catalog.provider.apiKey : undefined).toBeUndefined();
     expect(catalog && "provider" in catalog ? catalog.provider.auth : undefined).toBeUndefined();
-    expect(await provider.resolveSyntheticAuth?.({} as never)).toEqual({
-      apiKey: CLAUDE_NATIVE_AUTH_MARKER, source: "claude-subscription-oauth", mode: "token",
-    });
+    expect(provider.resolveSyntheticAuth).toBeUndefined();
+    expect(provider.prepareSyntheticAuth).toBeUndefined();
     expect(CLAUDE_NATIVE_BASE_URL.endsWith(".invalid")).toBe(true);
   });
 

@@ -75,7 +75,7 @@ export async function buildRelease(options) {
   const sourceCommit = git(['rev-parse', 'HEAD']);
   assert.match(sourceCommit, /^[a-f0-9]{40}$/);
   const pkg = JSON.parse(readFileSync(join(root, 'package.json')));
-  assert.equal(pkg.version, '0.1.3');
+  assert.equal(pkg.version, '0.1.4');
   assert.equal(pkg.private, true);
   assert.equal(pkg.peerDependencies.openclaw, HOST_VERSION);
   assert.equal(pkg.dependencies['@anthropic-ai/claude-agent-sdk'], '0.3.328');

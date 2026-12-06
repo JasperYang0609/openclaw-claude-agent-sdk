@@ -175,6 +175,69 @@
     "bytes": 12771
   },
   {
+    "path": "src/agents/model-auth-selected-credential.ts",
+    "mode": "100644",
+    "git_blob": "add289d39f9574fff745ce30305ad61c4462fd3e",
+    "sha256": "55f5f4b59ba16ece8c2ff89dacebd4818c6a36d8f8d19bf0d1f9ec3262b37278",
+    "bytes": 1602
+  },
+  {
+    "path": "src/agents/model-catalog-decisions.ts",
+    "mode": "100644",
+    "git_blob": "67f0fa43790278f53ff1b08b3d8148999b24257a",
+    "sha256": "e8913ef6b93d97f1b6c1329d0e8d69c123ebaa2e744df3c5817245a5d839457b",
+    "bytes": 29891
+  },
+  {
+    "path": "src/agents/model-catalog-native-auth.ts",
+    "mode": "100644",
+    "git_blob": "218c642139100ec0656e7bb2e45fb4ba9e36a260",
+    "sha256": "0eedd710834befefe9249979eee91cb6eb571672db50c48cc38a327f9ca1dbe5",
+    "bytes": 5870
+  },
+  {
+    "path": "src/agents/model-catalog-view.test.ts",
+    "mode": "100644",
+    "git_blob": "c79f0171a30cd621ca233ccf68e804ef4aa0dfa0",
+    "sha256": "ba2a96f3cc0517f37365c29c2c16a974b45ebfc101645b319150606f4adbf9cc",
+    "bytes": 25153
+  },
+  {
+    "path": "src/agents/model-catalog-view.ts",
+    "mode": "100644",
+    "git_blob": "69234129176da604362393ceee1c054e190c780d",
+    "sha256": "aedae816b221d68e853eb7cb3ddfb442c9b4f7427c8702ec899e2432c0bf67b5",
+    "bytes": 28705
+  },
+  {
+    "path": "src/agents/model-runtime-choice.native.test.ts",
+    "mode": "100644",
+    "git_blob": "bb89bc50fb2dc96354539e359d2538cb12d38526",
+    "sha256": "6b3ecac94c117f998109c5503d5b0a01068641e2ab346871111a3a7cb044fe60",
+    "bytes": 30676
+  },
+  {
+    "path": "src/agents/model-runtime-choice.ts",
+    "mode": "100644",
+    "git_blob": "00aa84a9b6f34c2913ef9e3ba2be2a83c87c28e0",
+    "sha256": "ef77b3020fe1295fbddeaf0aa6c2919cc77660778c2c4ed8d6de3180a3ec5ea8",
+    "bytes": 28937
+  },
+  {
+    "path": "src/agents/prepared-model-runtime-config-stamp.test.ts",
+    "mode": "100644",
+    "git_blob": "ec503a2a907d23c8422e0a65795f6902ac0ab560",
+    "sha256": "0052f79610757fce8144fe28080a865d5f10b04054a96dae94a367c0a8007c96",
+    "bytes": 17429
+  },
+  {
+    "path": "src/agents/prepared-model-runtime.catalog-access.ts",
+    "mode": "100644",
+    "git_blob": "c3df1524332abaa55991eda3f5b28efc85b54946",
+    "sha256": "0cf0773ac2f658dbe335b3bbd1de86e1988cb230b94ce2f3fa9197c569ee3762",
+    "bytes": 29502
+  },
+  {
     "path": "src/agents/provider-model-route-auth.ts",
     "mode": "100644",
     "git_blob": "f99907f0d3a3180b6fe727bbaf7633e8236fd9d0",

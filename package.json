@@ -1,6 +1,6 @@
 {
   "name": "@ansai/openclaw-claude-native",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "private": true,
   "description": "Experimental Claude Agent SDK native harness for patched OpenClaw 2026.12.3",
   "type": "module",

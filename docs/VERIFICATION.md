@@ -1,6 +1,62 @@
 # Verification scope
 
-## Current local 0.1.3 authored-route repair candidate (2026-12-06)
+## Current local 0.1.4 scoped native-catalog repair (2026-12-06)
+
+This section supersedes the 0.1.3 artifact identities and synthetic-auth
+interpretation below. It is offline release evidence, not live acceptance.
+
+- Exact Host commit: `0a0458c34d79b1c3e3edebf0b08811d4e4c6c6f2`.
+- Native-built archive SHA-256:
+  `387a91dc3162cb74cf121399f61592111721ea23cc4666235df2794730cee409`.
+- Patch SHA-256: `918c70671fe09bb4f35aa50b948e043a0a74efa311d77db0848fc885edcff02a`;
+  43 changed paths; exact forward tree and reverse restoration verified using
+  an isolated Git index without resetting the source worktree.
+- Producer-chain diagnosis reproduced the constant synthetic routing marker
+  being classified as an API key and rejected before native readiness. The
+  adapter no longer publishes that credential. It does not replace it with
+  synthetic nativeAuth or a second readiness owner.
+- Host admission requires an explicit matching native runtime, one compatible
+  subscription route, no declared/pre-filter account intent, full strict support
+  facts, and the current catalog observation. Account failures remain binding.
+- Real prepareModelChoice counterexamples cover empty order, expired and
+  config-only missing profiles, a captured auth-rejected outcome, and a valid
+  host profile unsupported by the strict native runtime. All were reproduced
+  before their narrow fixes; native row metadata alone no longer admits them.
+- Borrowed acquisition uses discovery observationConfig identity; a real
+  borrowed-generation regression reproduced the old mismatch. Existing lease,
+  generation, currentness and disposal fences remain unchanged.
+- Scoped Host regression: 118 tests across five files (27 lifecycle/config-stamp
+  and 91 catalog/admission tests). The 91 affected tests and test types passed
+  again after final input deduplication and fixture construction cleanup.
+  Production lint (six files), production/test scoped types and diff checks pass.
+- Plugin unit safety/recovery suite: 519 tests in 15 files. Independent read-only
+  review found no remaining blocking auth, custody or regression issue.
+- The environment-specific cross-check uses the real compiled plugin provider,
+  harness and catalog with only SDK preflight replaced; cold/reuse/TTL/renewal,
+  scope mismatch, denial and disposal are exercised without inference. This
+  local diagnostic is archived separately, not shipped in the Host patch.
+  It complements portable Host owner/lease tests; it is not a real-account test.
+- Native Host build/package and official tarball integrity passed in 396.8 s.
+- Final 0.1.4 release gate passed in 96.9 s: 31 Node entry/package tests,
+  9 Python archive tests, strict plugin typecheck/build, the real outer entry
+  with blocked SDK preflight, cold discovery and native archive admission.
+  All 90 archive files matched source bytes, and all patch checksums passed.
+  This does not substitute for native dependency/install consent or live tests.
+
+Evidence labels: `20261206_221846_claude-native-final-boundary-regression`,
+`20261206_222616_claude-plugin-catalog-full-unit`,
+`20261206_222901_claude-native-commit-gate` (production lint/types pass;
+subsequent test fixture type failure corrected),
+`20261206_223128_claude-native-test-contract-green`, and
+`20261206_223308_claude-catalog-host-fixed-artifact`, and
+`20261206_224218_claude-014-final-release-gate`.
+
+No live Claude reply, no-fallback receipt, same-session nonce recall, account
+eligibility or vendor-induced failure is claimed. The prior 0.1.3 artifacts
+remain rollback inputs. Installation/activation must be approved for the new
+exact artifacts; an old one-time overwrite approval does not transfer.
+
+## Historical local 0.1.3 authored-route repair candidate (2026-12-06)
 
 This section supersedes historical artifact identities below. This is local
 release evidence, not GitHub publication or live acceptance.

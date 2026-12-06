@@ -23,6 +23,15 @@ src/agents/harness/selection.revocation.cases.ts
 src/agents/harness/selection.test.ts
 src/agents/harness/selection.ts
 src/agents/harness/support.ts
+src/agents/model-auth-selected-credential.ts
+src/agents/model-catalog-decisions.ts
+src/agents/model-catalog-native-auth.ts
+src/agents/model-catalog-view.test.ts
+src/agents/model-catalog-view.ts
+src/agents/model-runtime-choice.native.test.ts
+src/agents/model-runtime-choice.ts
+src/agents/prepared-model-runtime-config-stamp.test.ts
+src/agents/prepared-model-runtime.catalog-access.ts
 src/agents/provider-model-route-auth.ts
 src/agents/runtime-plan/auth.ts
 src/agents/runtime-plan/prepare-auth.test.ts

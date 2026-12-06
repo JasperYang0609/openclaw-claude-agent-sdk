@@ -16,7 +16,7 @@ See `docs/VERIFICATION.md` for evidence and limits, and
 
 ## Prebuilt release: three deliberate stages
 
-Local release candidate (not published): [`v0.1.3-openclaw-2026.12.3`](https://github.com/JasperYang0609/openclaw-claude-agent-sdk/releases/tag/v0.1.3-openclaw-2026.12.3).
+Local release candidate (not published): [`v0.1.4-openclaw-2026.12.3`](https://github.com/JasperYang0609/openclaw-claude-agent-sdk/releases/tag/v0.1.4-openclaw-2026.12.3).
 Use it only after that exact release and its assets have been published. There
 is no `latest` installer, npm publication, automatic host patch or login flow.
 
@@ -34,16 +34,16 @@ is no `latest` installer, npm publication, automatic host patch or login flow.
   and a verified, owner-supported configuration/state backup before promotion.
   Do not assume the CLI on PATH is the running Gateway.
 - Stock **2026.12.3 is insufficient**. The reviewed host is source commit
-  `f08985f59b346c33662ba9ee6bcdb5eb68d41b0e`, built from the exact upstream plus
+  `0a0458c34d79b1c3e3edebf0b08811d4e4c6c6f2`, built from the exact upstream plus
   this repository's patch. Its complete native package is
-  `openclaw-2026.12.3-ansai-claude-f08985f.tgz` (not a root `pnpm pack`).
+  `openclaw-2026.12.3-ansai-claude-0a0458c.tgz` (not a root `pnpm pack`).
 
 After downloading that host asset to the current directory, verify its fixed
 SHA-256 before allowing an update:
 
 ```sh
-printf '%s  %s\n' 30886ec3f733b445f6eeb7a3e728cda377d93170ff6ed32d3918e320b60f1f3e openclaw-2026.12.3-ansai-claude-f08985f.tgz | shasum -a 256 -c -
-openclaw update --tag "$PWD/openclaw-2026.12.3-ansai-claude-f08985f.tgz" --dry-run
+printf '%s  %s\n' 387a91dc3162cb74cf121399f61592111721ea23cc4666235df2794730cee409 openclaw-2026.12.3-ansai-claude-0a0458c.tgz | shasum -a 256 -c -
+openclaw update --tag "$PWD/openclaw-2026.12.3-ansai-claude-0a0458c.tgz" --dry-run
 ```
 
 An operator who has reviewed the plan and owns this installation may run the
@@ -59,7 +59,7 @@ update, read back the serving installation/health before proceeding.
 
 The release supplies:
 
-- `ansai-openclaw-claude-native-0.1.3.tgz`: prebuilt adapter, no compiler needed.
+- `ansai-openclaw-claude-native-0.1.4.tgz`: prebuilt adapter, no compiler needed.
 - `install.mjs`: standalone Node entry containing the exact plugin hash and
   the released host core-file fingerprints.
 - `release.json`, `SHA256SUMS`, and `INSTALL-ONE-LINER.txt`.
@@ -102,7 +102,7 @@ After explicit operator confirmation, the **only mutating command** is the
 selected host's native equivalent of:
 
 ```sh
-openclaw plugins install npm-pack:/verified/private/ansai-openclaw-claude-native-0.1.3.tgz --no-enable
+openclaw plugins install npm-pack:/verified/private/ansai-openclaw-claude-native-0.1.4.tgz --no-enable
 ```
 
 Native source-trust, capability-consent and install-policy prompts are inherited

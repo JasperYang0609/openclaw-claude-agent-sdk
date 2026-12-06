@@ -7,11 +7,12 @@
 - Inventory: `changed-files.txt`; resulting blob/SHA-256 hashes in
   `changed-file-hashes.json`; artifact checksums in `SHA256SUMS`.
 
-The 34-path delta ports canonical transcript/tool capabilities, private underlying
+The 43-path delta ports canonical transcript/tool capabilities, private underlying
 tool settlement after cancellation, captured failed-turn facts, prepared native
 auth selection, explicitly admitted community provider routes, configured MCP
-ownership and bounded public failure copy to current host owners. It includes
-real boundary regressions; it does not restore retired heartbeat tools or turn
+ownership and bounded public failure copy to current host owners. It also binds
+native catalog admission to scoped auth/readiness and discovery identity, with
+real boundary regressions. It does not restore retired heartbeat tools or turn
 community plugins into official plugins.
 
 Verify `shasum -a 256 -c patches/SHA256SUMS` from the repository root.
