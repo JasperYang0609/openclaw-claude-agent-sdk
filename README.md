@@ -27,6 +27,19 @@ project. Not a claim that all features have passed live acceptance.**
 - A version-specific OpenClaw compatibility patch, deterministic unit tests and
   explicit host integration fixtures.
 
+## Source 0.1.5 catalog update
+
+The source catalog adds exact Opus 5.5 and Haiku 5.5 alongside the existing
+Sonnet 5.5 entry, retaining legacy IDs. No SDK/runtime dependency or security
+boundary changed. Latest Fable is deliberately not added because catalog
+presence does not establish included usage or billing consent.
+
+The fixed **0.1.4** release assets and their installer remain historical,
+immutable artifacts. They do not install 0.1.5. For an operator-authorized local
+0.1.5 artifact, follow the documented source build and native installation path;
+do not rewrite the old installer pins or run its version-bound release builder.
+This source change does not constitute a public release or universal live acceptance.
+
 ## Easier installation: pinned release entry
 
 The unpublished local **0.1.4** candidate adapter and checksum-pinned one-line entry are prepared for

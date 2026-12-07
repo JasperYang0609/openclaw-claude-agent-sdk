@@ -24,7 +24,7 @@ test('npm automatically included documentation passes the real archive policy', 
 });
 
 test('public metadata has one host version and preserves pinned runtime dependencies', () => {
-  assert.equal(pkg.version, '0.1.4');
+  assert.equal(pkg.version, '0.1.5');
   assert.equal(JSON.parse(readFileSync(resolve(root, 'openclaw.plugin.json'), 'utf8')).version, pkg.version);
   assert.equal(pkg.private, true, 'GitHub export must not authorize an npm publication');
   assert.equal(pkg.license, 'MIT');

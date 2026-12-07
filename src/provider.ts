@@ -31,6 +31,8 @@ const providerConfig: NonNullable<NonNullable<OpenClawConfig["models"]>["provide
       ["claude-opus-5", "Claude Opus 5"],
       ["claude-fable-5", "Claude Fable 5"],
       ["claude-sonnet-5-5", "Claude Sonnet 5.5"],
+      ["claude-opus-5-5", "Claude Opus 5.5"],
+      ["claude-haiku-5-5", "Claude Haiku 5.5"],
     ] as const).map(([id, name]): (typeof providerConfig.models)[number] => ({
       id, name: `${name} (subscription)`, api: CLAUDE_NATIVE_MODEL_API,
       reasoning: true, input: ["text", "image"] as ("text" | "image")[],

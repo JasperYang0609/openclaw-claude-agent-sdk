@@ -242,3 +242,23 @@ installer is still pinned to its original Host and must not be bypassed or
 rewritten; this Host-only repair does not reinstall the Plugin. Bounded real
 first reply and same-session continuation remain required before a usability
 claim. No public publication is authorized or performed.
+
+
+## 2026-12-07 — 0.1.5 model-menu metadata delta
+
+Scope: add two concrete first-party IDs (Opus 5.5 / Haiku 5.5), with the existing
+Sonnet 5.5, verified against current official specifications and native inventory.
+A01/A08 exact model admission remains closed: near-match IDs, bare aliases,
+wrong providers and unapproved Fable 5.1/5.2 remain rejected.
+A03 dependency and executable hashes, package privacy, host capabilities and
+native install-policy/consent are unchanged. No new endpoint, credentials,
+account selection, auto-fallback, tool privilege or billing opt-in is introduced.
+Legacy IDs remain for existing sessions. Fable is not an entitlement probe
+because non-interactive requests may charge credits without prompting.
+
+Regression: provider publication and thinking profiles for the two exact IDs;
+unknown-ID and cross-provider rejection; native catalog remains scoped and
+revocable. The known-bad pre-change registry rejects both new entries. Release
+uses a fresh source artifact, exact hash, the supported native installation
+owner, retained prior plugin, and bounded per-model smoke/readback. Old 0.1.4
+installer assets/pins remain unchanged, not repurposed for this local artifact.

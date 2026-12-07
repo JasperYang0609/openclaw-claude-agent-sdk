@@ -66,8 +66,9 @@ acceptance remain pending. Offline account observations are synthetic.
 
 ## Catalog versus actual acceptance
 
-The pinned registry declares `claude-sonnet-4-6`, `claude-opus-5`,
-`claude-fable-5` and `claude-sonnet-5-5`. These are version-bound registry entries,
+The 0.1.5 registry declares `claude-sonnet-4-6`, `claude-opus-5`,
+`claude-fable-5`, `claude-sonnet-5-5`, `claude-opus-5-5` and
+`claude-haiku-5-5`. These are version-bound registry entries,
 not a promise that every account or native client can execute each one.
 
 Sonnet and Opus have historical maintainer-environment execution evidence with
@@ -111,3 +112,24 @@ rejection. Retaining an SDK session ID alone never grants resume authority.
 The local optional reply-footer customization is not a required part of this
 plugin. The adapter reports context capacity through the host contract; a host's
 own UI formatter remains responsible for displaying it accurately.
+
+
+### 0.1.5 latest-model catalog delta
+
+Only Opus 5.5 and Haiku 5.5 are added; Sonnet 5.5 was already registered.
+Existing exact IDs remain for retained-session compatibility. No native aliases
+are admitted, and Fable 5.1/5.2 remain unsupported. Runtime/SDK pins,
+authentication, transport, tool, account and source-authority guards are unchanged.
+
+The official per-model specifications report a 1M-token context, 128K-token
+normal output limit, and text/image input for all three 5.5 models. This is
+metadata, not proof of an account's remaining quota or successful execution.
+Fable can incur usage-credit charges without an interactive confirmation in
+Agent SDK/non-interactive calls; adding it requires a separate cost decision.
+
+Sources (checked 2026-12-07):
+- https://platform.claude.com/docs/en/models/opus-5-5/overview.md
+- https://platform.claude.com/docs/en/models/sonnet-5-5/overview.md
+- https://platform.claude.com/docs/en/models/haiku-5-5/overview.md
+- https://code.claude.com/docs/en/model-config.md
+- https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans
