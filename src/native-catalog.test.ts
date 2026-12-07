@@ -51,7 +51,7 @@ describe("scoped native catalog observations", () => {
   it.each([
     { config: {} }, { agentId: "other" }, { agentDir: "/other" }, { workspaceDir: "/other" },
     { provider: "anthropic" }, { modelId: "claude-opus-4-6" },
-    { modelId: "claude-opus-5-5" }, { modelId: "claude-fable-5-1" }, { modelId: "claude-fable-5-2" },
+    { modelId: "claude-opus-5-50" }, { modelId: "claude-haiku-5-50" }, { modelId: "claude-fable-5-1" }, { modelId: "claude-fable-5-2" },
   ])("does not transfer readiness across scope or model %j", async (delta) => {
     const s = scope(); const catalog = createClaudeNativeModelCatalog({ env: {} });
     await catalog.load(s);

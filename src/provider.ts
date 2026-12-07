@@ -3,7 +3,6 @@ import type {
   ProviderPlugin,
 } from "openclaw/plugin-sdk/plugin-entry";
 import {
-  CLAUDE_NATIVE_AUTH_MARKER,
   CLAUDE_NATIVE_BASE_URL,
   CLAUDE_NATIVE_DEFAULT_MODEL_ID,
   CLAUDE_NATIVE_DEFAULT_MODEL_REF,
@@ -13,8 +12,9 @@ import {
 
 const providerConfig: NonNullable<NonNullable<OpenClawConfig["models"]>["providers"]>[string] = {
   baseUrl: CLAUDE_NATIVE_BASE_URL,
-  apiKey: CLAUDE_NATIVE_AUTH_MARKER,
-  auth: "token" as const,
+  // Native login owns auth. Authored catalog credentials would be classified
+  // as a direct credential route. Account presence comes only from the scoped
+  // native catalog observation, never an unconditional synthetic auth marker.
   api: CLAUDE_NATIVE_MODEL_API,
   models: [
     {
@@ -31,6 +31,8 @@ const providerConfig: NonNullable<NonNullable<OpenClawConfig["models"]>["provide
       ["claude-opus-5", "Claude Opus 5"],
       ["claude-fable-5", "Claude Fable 5"],
       ["claude-sonnet-5-5", "Claude Sonnet 5.5"],
+      ["claude-opus-5-5", "Claude Opus 5.5"],
+      ["claude-haiku-5-5", "Claude Haiku 5.5"],
     ] as const).map(([id, name]): (typeof providerConfig.models)[number] => ({
       id, name: `${name} (subscription)`, api: CLAUDE_NATIVE_MODEL_API,
       reasoning: true, input: ["text", "image"] as ("text" | "image")[],
@@ -97,10 +99,5 @@ export function buildClaudeNativeProvider(): ProviderPlugin {
       order: "late",
       run: async () => ({ provider: providerConfig }),
     },
-    resolveSyntheticAuth: () => ({
-      apiKey: CLAUDE_NATIVE_AUTH_MARKER,
-      source: "claude-subscription-oauth",
-      mode: "token",
-    }),
   };
 }

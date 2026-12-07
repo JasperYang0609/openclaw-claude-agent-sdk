@@ -1330,3 +1330,59 @@ it("rejects canonical hosts without captured settlement before model/tool dispat
  const h=fullHost(); const {readSettledTurnSnapshot:_settlement,...legacy}=h.host; const f=fixture();
  await expect(f.transport.runAttempt({params:params({hostCapabilities:legacy}),env})).rejects.toMatchObject({preDispatch:true});expect(f.q).not.toHaveBeenCalled();expect(h.host.appendAssistantMessage).not.toHaveBeenCalled();
 });
+
+it("accepts only default legacy context with canonical host history", async () => {
+  const engine = (id: string): NonNullable<AgentHarnessAttemptParams["contextEngine"]> => ({
+    info: { id, name: "Fixture context engine" },
+    ingest: async () => { throw Error("Canonical host owns history"); },
+    assemble: async () => { throw Error("Canonical host owns history"); },
+    compact: async () => { throw Error("Compaction is not part of this turn"); },
+  });
+  const h = fullHost();
+  const prepareTranscript = vi.spyOn(h.host, "prepareTranscript");
+  const f = fixture();
+  const out = await f.transport.runAttempt({ params: params({ contextEngine: engine("legacy"), hostCapabilities: h.host }), env });
+  expect(out.result).toMatchObject({ terminal: { kind: "ok" }, assistantTexts: ["OK"] });
+  expect(prepareTranscript).toHaveBeenCalledOnce();
+  expect(h.host.appendAssistantMessage).toHaveBeenCalledOnce();
+  for (const patch of [
+    { contextEngine: engine("custom"), hostCapabilities: fullHost().host },
+    { contextEngine: engine("legacy") },
+    { contextEngine: engine(""), hostCapabilities: fullHost().host },
+  ]) {
+    const rejected = fixture();
+    await expect(rejected.transport.runAttempt({ params: params(patch), env })).rejects.toMatchObject({ preDispatch: true });
+    expect(rejected.q).not.toHaveBeenCalled();
+  }
+});
+
+it.each([
+  { error: "server_error" as const, diagnostic: "API Error: 500 Internal server error" },
+  { error: "invalid_request" as const, diagnostic: "diagnostics.previous_message_id: must be the id from a prior /v1/messages response" },
+])("recovers next-turn canonical history after $error without automatic replay", async ({ error, diagnostic }) => {
+  const h = fullHost();
+  h.history[0] = { role: "user", content: "Synthetic nonce CHAIN-TEST-406", timestamp: 1 };
+  const events: unknown[] = [init, success];
+  const f = fixture(events);
+  const p = params({ runId: "chain-1", sessionFile: "/fixture/transcript", hostCapabilities: h.host });
+  await f.transport.runAttempt({ params: p, env });
+  h.history.push({ role: "user", content: "first followup", timestamp: 5 });
+  const failure: SDKResultError = { ...success, subtype: "error_during_execution", is_error: true,
+    terminal_reason: "model_error", errors: [diagnostic] };
+  events.splice(0, events.length, init, assistantError(error), failure);
+  const failed = await f.transport.runAttempt({ params: { ...p, prompt: "first followup", runId: "chain-2" }, env });
+  expect(f.options()?.resume).toBe("native-1");
+  expect(failed.result).toMatchObject({ terminal: { kind: "failed" }, replayMetadata: { replaySafe: false, hadPotentialSideEffects: true } });
+  expect(f.q).toHaveBeenCalledTimes(2);
+  expect(h.host.appendAssistantMessage).toHaveBeenCalledOnce();
+  expect(JSON.stringify(failed)).not.toContain(diagnostic);
+  expect(JSON.stringify(h.history)).toContain("CHAIN-TEST-406");
+  events.splice(0, events.length, init, success);
+  h.history.push({ role: "user", content: "authorized next turn", timestamp: 6 });
+  const recovered = await f.transport.runAttempt({ params: { ...p, prompt: "authorized next turn", runId: "chain-3" }, env });
+  expect(recovered.result).toMatchObject({ terminal: { kind: "ok" } });
+  expect(f.options()?.resume).toBeUndefined();
+  expect(f.q).toHaveBeenCalledTimes(3);
+  expect(JSON.stringify(f.submittedInputs[2])).toContain("CHAIN-TEST-406");
+  expect(h.host.appendAssistantMessage).toHaveBeenCalledTimes(2);
+});

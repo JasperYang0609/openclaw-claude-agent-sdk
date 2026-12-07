@@ -1,132 +1,107 @@
-# Verified release and source installation guide
+# Complete matched-release installation
 
 ## Release boundary
 
-This is an **experimental release candidate**, not a one-click production
-activation. The prebuilt entry below installs only the adapter after its exact
-patched host is already present. It never replaces a working host. The current target is exactly OpenClaw **2026.12.3**, public source
-commit `c690870c055d6fa0c7b421b5e95ed207b2f79704`, plus the included patch.
-A matching version string without those host capabilities is insufficient.
+Use **0.1.5** with exact OpenClaw **2026.12.3 / 35632c9775f39912bcbccb3cdc353367c4c2fa44**. The prebuilt release contains all required host fixes; supported users do not need to apply patches or debug JavaScript. A stock or differently built host with the same version number is not equivalent.
 
-Do not replace a working production Gateway merely to run offline checks.
-Host promotion, plugin installation, restart, login, paid model calls and
-real-account acceptance remain distinct operator-authorized actions.
-See `docs/VERIFICATION.md` for evidence and limits, and
-`THIRD_PARTY_NOTICES.md` before any live account use.
+Read [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). This is a community integration using an existing native login, not an approved third-party subscription-login product. Keep the original working host/plugin and native configuration/state backup. Do not share credentials or remove organizational policy.
 
 ## Prebuilt release: three deliberate stages
 
-Release candidate: [`v0.1.2-openclaw-2026.12.3`](https://github.com/JasperYang0609/openclaw-claude-agent-sdk/releases/tag/v0.1.2-openclaw-2026.12.3).
-Use it only after that exact release and its assets have been published. There
-is no `latest` installer, npm publication, automatic host patch or login flow.
+Release: [v0.1.5-openclaw-2026.12.3](https://github.com/JasperYang0609/openclaw-claude-agent-sdk/releases/tag/v0.1.5-openclaw-2026.12.3). Use its complete asset set, not old installers or a mutable `latest` URL.
 
-### A. Review the target and prepare the host (operator-owned)
+### A. Prepare the exact host through the native updater
 
-- Live installation requires macOS **Apple Silicon**, Node `>=24.16.0 <25` or
-  `>=26.1.0` (validated: **24.22.3**). The end-user entry needs Node, curl and
-  shasum, not a compiler, pnpm or Python. Check `node --version` in this shell;
-  another Node on PATH may be older than the Gateway's managed Node.
-- Read [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). This release does not
-  establish Anthropic approval, account eligibility or permission to offer
-  third-party subscription login.
-- Identify the actual installation and its service/foreground owner with the
-  native `openclaw gateway status --deep --json`. Retain the previous artifacts
-  and a verified, owner-supported configuration/state backup before promotion.
-  Do not assume the CLI on PATH is the running Gateway.
-- Stock **2026.12.3 is insufficient**. The reviewed host is source commit
-  `29cd8209971f4400a7d7548b9a461e2563b2b75c`, built from the exact upstream plus
-  this repository's patch. Its complete native package is
-  `openclaw-2026.12.3-ansai-claude-29cd820.tgz` (not a root `pnpm pack`).
+Supported live platform is **macOS Apple Silicon**. The validated native installation toolchain is **Node 24.22.3 / npm 11.19.1**. Runtime compatibility with other allowed Node versions does not prove npm produces the same prepared inventory. End users need Node, npm, curl and shasum, not pnpm, Python or a compiler. An already-configured local OpenClaw and an eligible existing native Claude Pro/Max login are prerequisites.
 
-After downloading that host asset to the current directory, verify its fixed
-SHA-256 before allowing an update:
+Download `openclaw-2026.12.3-ansai-claude-35632c9.tgz` from the fixed release. In its download directory:
 
 ```sh
-printf '%s  %s\n' 2310bac06a6c3a82c52cea444dbb5c9cf88404416c01b82b40872251b350b38f openclaw-2026.12.3-ansai-claude-29cd820.tgz | shasum -a 256 -c -
-openclaw update --tag "$PWD/openclaw-2026.12.3-ansai-claude-29cd820.tgz" --dry-run
+node --version
+npm --version
+printf '%s  %s\n' e50cdb08dfa45baa18a0cf9632822d283efbe346465f9b68a415e9174ad11fa4 openclaw-2026.12.3-ansai-claude-35632c9.tgz | shasum -a 256 -c -
+openclaw gateway status --deep --require-rpc --json
+openclaw update --tag "$PWD/openclaw-2026.12.3-ansai-claude-35632c9.tgz" --dry-run --json
 ```
 
-An operator who has reviewed the plan and owns this installation may run the
-same native `update --tag` command **without `--dry-run`**. Preserve its prompts,
-ownership, admission, backup and recovery checks. Do not use raw npm replacement,
-`--yes`, manual live-file patching or stop/restart commands to evade a refusal.
-Dry-run does not stage this explicit artifact or prove configured-plugin
-availability. A foreground/unrecognized service may need its original operator;
-this guide cannot guarantee automatic switching of every service. After an
-update, read back the serving installation/health before proceeding.
-
-### B. Verify and install the adapter (interactive)
-
-The release supplies:
-
-- `ansai-openclaw-claude-native-0.1.2.tgz`: prebuilt adapter, no compiler needed.
-- `install.mjs`: standalone Node entry containing the exact plugin hash and
-  the released host core-file fingerprints.
-- `release.json`, `SHA256SUMS`, and `INSTALL-ONE-LINER.txt`.
-- The separately installed complete host archive above.
-
-Read the **checksum-pinned one-liner in that exact release's notes** (also in
-`INSTALL-ONE-LINER.txt`), replace `/absolute/installed/openclaw` with the actual
-installed package root, and run it in an interactive terminal. It downloads a
-fixed-version `install.mjs` to private temporary storage, checks its embedded
-expected SHA-256 **before executing it**, then verifies the plugin download.
-Never replace it with `curl | sh`, a mutable `latest` URL, or an unreviewed hash.
-GitHub assets can be replaced: the retained expected hash, not the tag spelling,
-is the content pin. Hashes from the same release establish integrity, not an
-independent signature or a substitute for reviewing the publisher.
-
-For an already-downloaded, checksum-verified release, the equivalent entry is:
+The installation owner reviews the plan and, when ready, runs:
 
 ```sh
-# First check install.mjs against the independently reviewed release-note hash.
-# SHA256SUMS is also useful for checking all downloaded assets together.
+openclaw update --tag "$PWD/openclaw-2026.12.3-ansai-claude-35632c9.tgz"
+```
+
+Preserve all native prompts and rollback/admission checks. No `--yes`, raw npm replacement, manual installed-file edits or service-owner bypass. This can restart the Gateway. A dry run does not stage the candidate or certify final plugin availability.
+
+After completion or interruption, **inspect before retrying**:
+
+```sh
+openclaw update status --json
+openclaw gateway status --deep --require-rpc --json
+```
+
+Require the actual serving build to identify `35632c9` and native update to settle. The setup entry also checks actual service/RPC identity; file presence or a matching version alone is insufficient. If another service/profile or a remote Gateway is selected, choose the intended installation through its owner rather than changing files to pass a check.
+
+### B. Install, activate and check the model menu
+
+Use the exact release notes / `INSTALL-ONE-LINER.txt`: it downloads a version-bound installer, verifies its fixed SHA-256 **before executing it**, and enters interactive setup. No path guessing or source compilation is required on a recognized local serving installation. Do not replace it with `curl | sh`. Retain reviewed hashes independently; same-publisher checksums provide integrity, not an independent signature.
+
+For an already downloaded, checksum-verified asset set:
+
+```sh
 shasum -a 256 -c SHA256SUMS
-node install.mjs --host-root /absolute/installed/openclaw --assets-dir "$PWD" --check-only
-node install.mjs --host-root /absolute/installed/openclaw --assets-dir "$PWD"
+node install.mjs --setup --assets-dir "$PWD"
 ```
 
-`--check-only` executes no host code. The entry checks OS/architecture, Node,
-exact host version/build and all recorded core runtime/public-declaration bytes;
-a stock, altered or independently rebuilt host fails closed. Core symlinks,
-hardlinks, untrusted owners and replaceable group/world-writable ancestors are
-rejected (root-owned sticky temporary ancestors are allowed). A forwarding
-marker or Git checkout is rejected: select the actual installed release package
-root, not a launcher frontend. Do not remove markers or change permissions just
-to bypass a refusal. Canonical root aliases are resolved before verification. This
-file check establishes the reviewed capability implementation is present, not
-that a running Gateway uses it or that a particular account has passed live tests.
-It does not inspect credentials or probe a model. Dependencies remain under the
-native installer and may require network access; this is not an air-gapped bundle.
-
-After explicit operator confirmation, the **only mutating command** is the
-selected host's native equivalent of:
+On multiple-agent installations, explicitly choose the intended existing agent:
 
 ```sh
-openclaw plugins install npm-pack:/verified/private/ansai-openclaw-claude-native-0.1.2.tgz --no-enable
+node install.mjs --setup --agent YOUR_AGENT_ID --assets-dir "$PWD"
 ```
 
-Native source-trust, capability-consent and install-policy prompts are inherited
-unchanged. No `--force`, warning acknowledgement or capability bypass is supplied.
-`--no-enable` preserves authored activation policy: it **does not disable an
-already-enabled plugin**, which the native installer may refresh. New installation
-metadata can be recorded by OpenClaw; this wrapper does not hand-edit config or
-select a model. An existing install can be refused and require a separately
-reviewed native update/replacement; the wrapper does not approve that for you.
+Setup retains full host/core/public-declaration and plugin hashes, including the independently reproduced native package.json/package-lock.json representation. Mixed or altered representations fail closed. It preserves custody/owner/link/writability protections and native source/capability/install-policy consent.
 
-### C. Read back; activate and accept separately
+Setup is intentionally local: exported Gateway URL/PORT overrides, remote mode and ambiguous profiles stop before mutation. A named profile needs an explicit matching port. The selected native CLI must confirm the same endpoint using --expect-url after its own dotenv loading; the final catalog read carries that assertion in the same RPC. PATH/managed-package drift is accepted only as an initial discovery hint, followed by complete file verification and a drift-free read from that exact serving package. No environment selector is silently cleared or changed.
 
-Inspect `openclaw plugins inspect ansai-claude-native --runtime` and the native
-install receipt. Configure/enable/login/select models only through the normal,
-separately approved host workflow. The entry never performs those steps, service
-restart or inference. On failure, interruption or a lost response, inspect state
-**before retrying**: an accepted native mutation may still finish. The verified
-archive is retained after any native handoff for readback/recovery. Delete that
-reported private temporary directory only after the operation is settled.
+The setup mode explicitly confirms installation and activation. If replacing an older version, it asks separately before the one native exact-archive replacement; it never retries a failed mutation with force. Enabling can add this plugin to a plugin allowlist/remove its deny entry, as disclosed by confirmation. On the selected agent, any necessary model-menu changes keep existing entries and use the native conditional configuration writer. Default models, fallbacks, other providers, login and credits are not silently changed.
 
-If host fingerprints fail, stop and ask the installation owner/maintainer; do not
-change manifest hashes, forge build identity or weaken the plugin runtime guards.
-For a deliberately different build, use the reviewed source workflow below.
+The native installer may need network access for dependencies; this is not an air-gapped dependency bundle. Do not run the setup from an agent turn whose active work would block the same plugin’s reload. Use the owner’s interactive terminal. An interrupted/accepted operation can still finish; inspect state before any retry.
 
+The legacy inspection-only entry remains available for maintainers:
+
+```sh
+node install.mjs --host-root /absolute/installed/openclaw --assets-dir "$PWD" --check-only
+```
+
+That explicit-root check executes no host CLI and proves bytes only. The legacy install path without `--setup` retains `--no-enable`; it is not the recommended complete setup flow.
+
+### C. Select Claude and distinguish readiness from inference
+
+Setup requires real Gateway runtime activation and the selected agent’s actual default-view model menu through a bound native models.list RPC, not merely CLI discovery or a provider-wide catalog. It never sends an automatic model probe. After setup reports ready, select a model in your intended chat:
+
+```text
+/model ansai-claude-native/claude-sonnet-5-5 -s
+```
+
+The `-s` flag selects only this session even when your normal selection scope is agent/global. Opus 5.5 and Haiku 5.5 are also included. A normal user message is the final account-specific live check and can consume subscription quota.
+
+If setup reports an account/login, source-policy, entitlement, network or ownership prerequisite, it has **not** certified Claude ready. Complete only the stated legitimate prerequisite and inspect before rerunning. No token should be pasted into an issue, terminal argument or this repository. See the current first-party Claude login instructions for a missing native login; the installer does not launch login or switch accounts.
+
+Readback commands (no paid probe):
+
+```sh
+openclaw plugins inspect ansai-claude-native --runtime --json
+openclaw models list --agent YOUR_AGENT_ID --json
+```
+
+Require plugin version `0.1.5`, `gatewayRuntime.state: active`, and available exact Claude refs in the unfiltered target-agent list. `inspectionScope: cli` and `models status --check` by themselves are not proof of this Claude route.
+
+### Recovery
+
+Keep previous immutable release assets and the native updater backup. The installer does not roll back or replay unknown accepted operations automatically. For any failure, retain the printed operation/artifact receipt and inspect native status; never weaken guards, forge build identity, change permissions or hand-edit fingerprints. Report a redacted diagnostic and exact version to the maintainer.
+
+---
+
+The sections below are for developers only. Normal users of the matched prebuilt release do not need them.
 ## 1. Plugin dependencies and offline tests
 
 Prerequisites:
@@ -170,7 +145,7 @@ git -C "$OPENCLAW_HOST_ROOT" apply \
 
 Do not force this patch onto another release or apply the retired 2026.10.5
 patch. `patches/changed-files.txt` and `changed-file-hashes.json` bind the exact
-30 changed paths and resulting bytes. No private Git history, local config,
+45 changed paths and resulting bytes. No private Git history, local config,
 credentials or maintenance overrides are included.
 
 ## 3. Build using native host tooling
@@ -215,14 +190,11 @@ alone does not establish installation or live acceptance.
 
 In the built plugin checkout, `npm pack --ignore-scripts` produces its archive.
 Use the target host native installer without overriding source, capability or
-dependency checks. Setup scripts must not enable plugins, change models, log in,
-restart a service or call a paid model automatically.
+dependency checks. Source-build installation is separate from the explicitly confirmed release setup flow. Neither route may bypass native consent, log in, restart a service or call a paid model automatically.
 
 Before promotion, retain the previous host/plugin artifacts and configuration,
 then verify loading, approved host-tool invocation, retained context, cancellation
-and ordinary replies using the selected account/model. These real-account and
-UI checks remain pending; offline success does not establish vendor permission
-or model entitlement.
+and ordinary replies using the selected account/model. Bounded maintainer live evidence is in docs/VERIFICATION.md; broader UI/tool checks remain incomplete. Offline success does not establish vendor permission or every account’s entitlement.
 
 ## 6. Rollback boundary
 

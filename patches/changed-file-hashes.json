@@ -7,6 +7,13 @@
     "bytes": 28596
   },
   {
+    "path": "src/agents/auth-profiles/order.ts",
+    "mode": "100644",
+    "git_blob": "9951616e568f19b3a612f87bbbafb532c7795f1d",
+    "sha256": "246f837e83137055e939b505ed3baded48665fef3c410029a749254c40f6ec7d",
+    "bytes": 12766
+  },
+  {
     "path": "src/agents/embedded-agent-runner/run/incomplete-turn-classification.ts",
     "mode": "100644",
     "git_blob": "ec9568fbda696ac671f7eb9752d993679f623296",
@@ -128,9 +135,9 @@
   {
     "path": "src/agents/harness/provider-route-selection.test.ts",
     "mode": "100644",
-    "git_blob": "2ae66c4de9ee81c9b2a6859be183045d149f0a69",
-    "sha256": "e307f29976c2003df4e2f4e3a43a15eb43ed576d5c09123973907d0267e2eb59",
-    "bytes": 6908
+    "git_blob": "7d3f4a504753bc04d0fdf4701986e20c2659c0cc",
+    "sha256": "b561c2dc7b9887329fc287b8499b447b959d6431f0c00248fabd3b07896210ff",
+    "bytes": 7686
   },
   {
     "path": "src/agents/harness/selection-decision.ts",
@@ -161,18 +168,116 @@
     "bytes": 28823
   },
   {
+    "path": "src/agents/harness/support.ts",
+    "mode": "100644",
+    "git_blob": "f6c680255e59911d2f4ce9a23a6d70996fb628ef",
+    "sha256": "62649b31259c022b5cb1749c2111f52dec7da720643e48f1a195ff6128ae8cf2",
+    "bytes": 12771
+  },
+  {
+    "path": "src/agents/model-auth-selected-credential.ts",
+    "mode": "100644",
+    "git_blob": "add289d39f9574fff745ce30305ad61c4462fd3e",
+    "sha256": "55f5f4b59ba16ece8c2ff89dacebd4818c6a36d8f8d19bf0d1f9ec3262b37278",
+    "bytes": 1602
+  },
+  {
+    "path": "src/agents/model-catalog-decisions.ts",
+    "mode": "100644",
+    "git_blob": "67f0fa43790278f53ff1b08b3d8148999b24257a",
+    "sha256": "e8913ef6b93d97f1b6c1329d0e8d69c123ebaa2e744df3c5817245a5d839457b",
+    "bytes": 29891
+  },
+  {
+    "path": "src/agents/model-catalog-native-auth.ts",
+    "mode": "100644",
+    "git_blob": "218c642139100ec0656e7bb2e45fb4ba9e36a260",
+    "sha256": "0eedd710834befefe9249979eee91cb6eb571672db50c48cc38a327f9ca1dbe5",
+    "bytes": 5870
+  },
+  {
+    "path": "src/agents/model-catalog-view.test.ts",
+    "mode": "100644",
+    "git_blob": "c79f0171a30cd621ca233ccf68e804ef4aa0dfa0",
+    "sha256": "ba2a96f3cc0517f37365c29c2c16a974b45ebfc101645b319150606f4adbf9cc",
+    "bytes": 25153
+  },
+  {
+    "path": "src/agents/model-catalog-view.ts",
+    "mode": "100644",
+    "git_blob": "69234129176da604362393ceee1c054e190c780d",
+    "sha256": "aedae816b221d68e853eb7cb3ddfb442c9b4f7427c8702ec899e2432c0bf67b5",
+    "bytes": 28705
+  },
+  {
+    "path": "src/agents/model-runtime-choice.native.test.ts",
+    "mode": "100644",
+    "git_blob": "bb89bc50fb2dc96354539e359d2538cb12d38526",
+    "sha256": "6b3ecac94c117f998109c5503d5b0a01068641e2ab346871111a3a7cb044fe60",
+    "bytes": 30676
+  },
+  {
+    "path": "src/agents/model-runtime-choice.ts",
+    "mode": "100644",
+    "git_blob": "00aa84a9b6f34c2913ef9e3ba2be2a83c87c28e0",
+    "sha256": "ef77b3020fe1295fbddeaf0aa6c2919cc77660778c2c4ed8d6de3180a3ec5ea8",
+    "bytes": 28937
+  },
+  {
+    "path": "src/agents/prepared-model-runtime-config-stamp.test.ts",
+    "mode": "100644",
+    "git_blob": "ec503a2a907d23c8422e0a65795f6902ac0ab560",
+    "sha256": "0052f79610757fce8144fe28080a865d5f10b04054a96dae94a367c0a8007c96",
+    "bytes": 17429
+  },
+  {
+    "path": "src/agents/prepared-model-runtime.catalog-access.ts",
+    "mode": "100644",
+    "git_blob": "c3df1524332abaa55991eda3f5b28efc85b54946",
+    "sha256": "0cf0773ac2f658dbe335b3bbd1de86e1988cb230b94ce2f3fa9197c569ee3762",
+    "bytes": 29502
+  },
+  {
+    "path": "src/agents/provider-model-route-auth.ts",
+    "mode": "100644",
+    "git_blob": "f99907f0d3a3180b6fe727bbaf7633e8236fd9d0",
+    "sha256": "81965d3e36e09413f3b81dd201f603fb9980ed350388f8e26386213680d6c4ee",
+    "bytes": 23196
+  },
+  {
     "path": "src/agents/runtime-plan/auth.ts",
     "mode": "100644",
-    "git_blob": "3f7895941d52efd8b397b7f47b8c103e978a6f2f",
-    "sha256": "9df751f955102c211f2d0eef8ca69227af62f66ee3a11d9394d2784bf870c500",
-    "bytes": 5391
+    "git_blob": "32b5b0da55f4a9274487911ed066fb70d4971eac",
+    "sha256": "960015a49ba0593cffadf35c8ceabceb3eb1347107af4c324f3507856f6dc4e9",
+    "bytes": 5797
+  },
+  {
+    "path": "src/agents/runtime-plan/credential-scoped-model.ts",
+    "mode": "100644",
+    "git_blob": "028291c72652538d745245a52d55e7c9d0e6019a",
+    "sha256": "ba2ef7e7be9dcfd38c0224d2b1647a2befb5ec2c2000e6f92cc86ac06563770e",
+    "bytes": 9265
+  },
+  {
+    "path": "src/agents/runtime-plan/materialize-model.test.ts",
+    "mode": "100644",
+    "git_blob": "8f32e5aa008aa40790346ea88b62e082d4020d04",
+    "sha256": "1c4de4ffb22d2271f0d2ae24ec06d96d065e24abda660638ae8904dfa30ef390",
+    "bytes": 20299
+  },
+  {
+    "path": "src/agents/runtime-plan/prepare-auth.test.ts",
+    "mode": "100644",
+    "git_blob": "f393c3d7a3ea2a9cbf43ba812dff188aabee75c5",
+    "sha256": "5111406bbb2e7a6c6200e2d382f9eb54d0ac03f10d500f8e03d61412a26d1dc6",
+    "bytes": 31104
   },
   {
     "path": "src/agents/runtime-plan/prepare-auth.ts",
     "mode": "100644",
-    "git_blob": "8424964fa0a47163ec878f2451bd4943ab4af7bf",
-    "sha256": "dcb39b2d739e075942d41ee4d7df45404b76f0133ca977f2e0145ed864852f1b",
-    "bytes": 28977
+    "git_blob": "85d4241cdfb44c5c511260c741106b7d14c0a4c7",
+    "sha256": "2e0112f7cf9784e5453c6c598fc6513872559c0508df9529eb5925e5f5e64952",
+    "bytes": 29503
   },
   {
     "path": "src/plugin-sdk/agent-harness-runtime.ts",

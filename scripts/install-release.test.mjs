@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { BASE_URL, CAPABILITIES, HOST_ASSET, HOST_COMMIT, HOST_SHA256, HOST_VERSION, PATCH_SHA256, PLUGIN_ASSET, TAG, checkDownloadUrl, checkEnvironment, downloadPlugin, installRelease, parseArgs, validateRelease, verifyHost } from './install-release.mjs';
 import { bootstrapCommand } from './build-release.mjs';
+import { bindNativeRepresentation, renderInstallerRevision } from './build-installer-revision.mjs';
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 async function fixture(t, cli = '// synthetic CLI: never imports OpenClaw or calls a model') {
@@ -26,7 +27,7 @@ async function fixture(t, cli = '// synthetic CLI: never imports OpenClaw or cal
   const plugin = Buffer.from('synthetic archive bytes; no executable dependencies');
   await writeFile(join(assets, PLUGIN_ASSET), plugin);
   const release = {
-    schema: 1, tag: TAG, plugin: { name: PLUGIN_ASSET, version: '0.1.2', bytes: plugin.length, sha256: digest(plugin) },
+    schema: 1, tag: TAG, plugin: { name: PLUGIN_ASSET, version: '0.1.5', bytes: plugin.length, sha256: digest(plugin) },
     host: { name: HOST_ASSET, sha256: HOST_SHA256, version: HOST_VERSION, commit: HOST_COMMIT, patchSha256: PATCH_SHA256, capabilities: CAPABILITIES, files: Object.entries(content).map(([path, bytes]) => [path, digest(bytes), Buffer.byteLength(bytes)]) },
   };
   const options = { hostRoot: host, assetsDir: assets };
@@ -166,7 +167,7 @@ test('published one-liner verifies hash before executing downloaded bytes (offli
   assert.notEqual(wrong.status, 0); await assert.rejects(readFile(marker));
   const correct = spawnSync('/bin/sh', ['-c', bootstrapCommand(digest(bytes))], { env, encoding: 'utf8', timeout: 10000 });
   assert.equal(correct.status, 0, correct.stderr); assert.equal(await readFile(marker, 'utf8'), 'executed');
-  assert.match(bootstrapCommand(digest(bytes)), /releases\/download\/v0\.1\.2-openclaw-2026\.12\.3/);
+  assert.match(bootstrapCommand(digest(bytes)), /releases\/download\/v0\.1\.5-openclaw-2026\.12\.3/);
 });
 
 
@@ -229,4 +230,123 @@ test('real CLI main executes through a symlinked temporary directory', async t =
   });
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /Usage: node install\.mjs/);
+});
+
+// Installer revision: both representations are exact immutable inventories.
+async function preparedFixture(t) {
+  const f = await fixture(t);
+  const pkg = JSON.stringify({ name: 'openclaw', version: HOST_VERSION, scripts: {} }, null, 2) + '\n';
+  const lock = JSON.stringify({ name: 'openclaw', version: HOST_VERSION, lockfileVersion: 3, packages: { '': { name: 'openclaw', version: HOST_VERSION } } }, null, 2) + '\n';
+  f.release.host.nativePrepared = {
+    format: 'openclaw-native-npm-v1', hostArchiveSha256: HOST_SHA256,
+    nodeVersion: '24.22.3', npmVersion: '11.6.2', reproduction: 'offline-no-seeded-lockfile',
+    files: [['package.json', digest(pkg), Buffer.byteLength(pkg)], ['package-lock.json', digest(lock), Buffer.byteLength(lock)]],
+  };
+  await writeFile(join(f.host, 'package.json'), pkg);
+  await writeFile(join(f.host, 'package-lock.json'), lock);
+  return f;
+}
+
+test('native prepared package and independently pinned full lock pass unchanged safety checks', async t => {
+  const f = await preparedFixture(t);
+  const before = await readFile(join(f.host, 'package-lock.json'));
+  assert.deepEqual(await installRelease({ ...f.options, checkOnly: true }, f.release, f.dependencies), { checked: true });
+  assert.equal(f.calls(), 0);
+  assert.deepEqual(await readFile(join(f.host, 'package-lock.json')), before);
+  assert.equal((await installRelease(f.options, f.release, f.dependencies)).installed, true);
+  assert.equal(f.calls(), 1);
+});
+
+test('original archive representation still passes when native variant is published', async t => {
+  const f = await fixture(t); const native = await preparedFixture(t);
+  f.release.host.nativePrepared = native.release.host.nativePrepared;
+  assert.equal((await installRelease(f.options, f.release, f.dependencies)).installed, true);
+  assert.equal(f.calls(), 1);
+});
+
+for (const name of ['package.json', 'package-lock.json', 'dist/build-info.json']) {
+  test('native variant rejects any byte change to ' + name + ' before native handoff', async t => {
+    const f = await preparedFixture(t); const file = join(f.host, name);
+    await writeFile(file, (await readFile(file, 'utf8')) + ' ');
+    await assert.rejects(installRelease(f.options, f.release, f.dependencies), /fingerprint mismatch|bounded regular file/);
+    assert.equal(f.calls(), 0);
+  });
+}
+
+test('missing lock, additional file and unreviewed lock do not create fallback exemptions', async t => {
+  const f = await preparedFixture(t); const lockPath = join(f.host, 'package-lock.json'); const lock = await readFile(lockPath);
+  await rm(lockPath);
+  await assert.rejects(installRelease(f.options, f.release, f.dependencies), /fingerprint mismatch|bounded regular file/);
+  await writeFile(lockPath, lock); await writeFile(join(f.host, 'extra.json'), '{}');
+  await assert.rejects(installRelease(f.options, f.release, f.dependencies), /inventory mismatch/);
+  await rm(join(f.host, 'extra.json')); delete f.release.host.nativePrepared;
+  await assert.rejects(installRelease(f.options, f.release, f.dependencies), /inventory mismatch/);
+  assert.equal(f.calls(), 0);
+});
+
+test('native representation cannot pair archive package with generated lock', async t => {
+  const f = await preparedFixture(t); const original = await fixture(t);
+  await writeFile(join(f.host, 'package.json'), await readFile(join(original.host, 'package.json')));
+  await assert.rejects(installRelease(f.options, f.release, f.dependencies), /fingerprint mismatch|bounded regular file/);
+  assert.equal(f.calls(), 0);
+});
+
+for (const kind of ['symlink', 'hardlink', 'writable']) {
+  test('native lock ' + kind + ' is rejected before handoff', async t => {
+    const f = await preparedFixture(t); const lockPath = join(f.host, 'package-lock.json');
+    if (kind === 'writable') await chmod(lockPath, 0o666);
+    else {
+      const saved = join(f.root, 'lock-saved'); await rename(lockPath, saved);
+      if (kind === 'symlink') await symlink(saved, lockPath); else await link(saved, lockPath);
+    }
+    await assert.rejects(installRelease(f.options, f.release, f.dependencies));
+    assert.equal(f.calls(), 0);
+  });
+}
+
+test('native lock mutation during confirmation is rejected by second verification', async t => {
+  const f = await preparedFixture(t);
+  await assert.rejects(installRelease(f.options, f.release, { ...f.dependencies, confirm: async () => {
+    await writeFile(join(f.host, 'package-lock.json'), '{}'); return true;
+  } }), /fingerprint mismatch|bounded regular file/);
+  assert.equal(f.calls(), 0);
+});
+
+test('native manifest cannot authorize arbitrary files, duplicate rows or an unrelated host', async t => {
+  const f = await preparedFixture(t);
+  for (const mutate of [
+    p => { p.format = 'loose'; }, p => { p.hostArchiveSha256 = '0'.repeat(64); },
+    p => { p.reproduction = 'copied-live-lock'; }, p => { p.nodeVersion = 'unknown'; },
+    p => { p.files[0][0] = 'openclaw.mjs'; }, p => { p.files.push(p.files[0]); },
+    p => { p.files[1][1] = 'bad'; }, p => { p.files[1][2] = -1; },
+  ]) {
+    const r = structuredClone(f.release); mutate(r.host.nativePrepared);
+    assert.throws(() => validateRelease(r), /native prepared/);
+  }
+});
+
+
+test('installer-only revision preserves original plugin, host archive and core inventory', async t => {
+  const f = await fixture(t); const prepared = await preparedFixture(t);
+  const original = structuredClone(f.release);
+  const revised = bindNativeRepresentation(f.release, prepared.release.host.nativePrepared, '1'.repeat(40));
+  assert.deepEqual(f.release, original);
+  assert.deepEqual(revised.plugin, original.plugin);
+  assert.deepEqual(revised.host.files, original.host.files);
+  assert.equal(revised.host.sha256, original.host.sha256);
+  assert.equal(revised.installer.revision, 'native-prepared-1');
+  assert.equal(revised.installer.sourceCommit, '1'.repeat(40));
+  assert.throws(() => bindNativeRepresentation(revised, prepared.release.host.nativePrepared, '1'.repeat(40)), /already revised/);
+  assert.throws(() => bindNativeRepresentation(f.release, prepared.release.host.nativePrepared, 'not-a-commit'));
+});
+
+test('revision rendering embeds reviewed manifest and refuses absent or duplicated markers', async t => {
+  const f = await fixture(t); const prepared = await preparedFixture(t);
+  const revised = bindNativeRepresentation(f.release, prepared.release.host.nativePrepared, '2'.repeat(40));
+  const marker = 'const EMBEDDED_RELEASE = null; // @release-manifest@';
+  assert.equal(renderInstallerRevision(revised, marker), 'const EMBEDDED_RELEASE = ' + JSON.stringify(revised) + ';');
+  assert.throws(() => renderInstallerRevision(revised, ''), /unique/);
+  assert.throws(() => renderInstallerRevision(revised, marker + marker), /unique/);
+  const invalid = structuredClone(revised); invalid.host.nativePrepared.files[1][0] = 'arbitrary.json';
+  assert.throws(() => renderInstallerRevision(invalid, marker), /native prepared/);
 });

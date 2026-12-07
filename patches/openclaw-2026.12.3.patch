@@ -63,6 +63,40 @@ index 0d784a572b385751659353f10b935edb9bce5770..0ac2ed9a7a662bb748de52579dbc50e8
 +Invalid copy uses existing host text. Cancellation, timeouts, delivered replies
 +and side-effect warnings retain precedence. Presentation never authorizes retry,
 +profile rotation, fallback or execution.
+diff --git a/src/agents/auth-profiles/order.ts b/src/agents/auth-profiles/order.ts
+index a1877b3537cbb84a0d19affc59cb0f4a8592694c..9951616e568f19b3a612f87bbbafb532c7795f1d 100644
+--- a/src/agents/auth-profiles/order.ts
++++ b/src/agents/auth-profiles/order.ts
+@@ -71,6 +71,29 @@ export function isStoredCredentialCompatibleWithAuthProvider(params: {
+   return prepareProviderCompatibility(params).matchesStoredProvider(params.credential.provider);
+ }
+ 
++/** Declared profiles/order remain account intent even after eligibility filtering. */
++export function hasDeclaredAuthProfileSelection(params: {
++  cfg?: OpenClawConfig;
++  authAliasLookupParams?: ProviderAuthAliasLookupParams;
++  store?: AuthProfileStore;
++  provider: string;
++}): boolean {
++  const { providerAuthKey, matchesStoredProvider } = prepareProviderCompatibility(params);
++  const { order } = resolveExplicitAuthOrderSelection({
++    storeOrder: params.store?.order,
++    configuredOrder: params.cfg?.auth?.order,
++    providerKey: normalizeProviderId(params.provider),
++    providerAuthKey,
++  });
++  return (
++    order !== undefined ||
++    [
++      ...Object.values(params.cfg?.auth?.profiles ?? {}),
++      ...Object.values(params.store?.profiles ?? {}),
++    ].some((credential) => matchesStoredProvider(credential.provider))
++  );
++}
++
+ /** Returns true when config declares an aws-sdk auth profile for a provider. */
+ export function isConfiguredAwsSdkAuthProfileForProvider(params: {
+   cfg?: OpenClawConfig;
 diff --git a/src/agents/embedded-agent-runner/run/incomplete-turn-classification.ts b/src/agents/embedded-agent-runner/run/incomplete-turn-classification.ts
 index f5ab820aaa0b556d7a44cf04f7e99b3c7242ed97..ec9568fbda696ac671f7eb9752d993679f623296 100644
 --- a/src/agents/embedded-agent-runner/run/incomplete-turn-classification.ts
@@ -2988,18 +3022,21 @@ index 0000000000000000000000000000000000000000..82ae5ab50bb7b9256adebe976ae54c96
 +  };
 +}
 diff --git a/src/agents/harness/provider-route-selection.test.ts b/src/agents/harness/provider-route-selection.test.ts
-index a81653f9e17152e72cf194f6b35d270a037a334e..2ae66c4de9ee81c9b2a6859be183045d149f0a69 100644
+index a81653f9e17152e72cf194f6b35d270a037a334e..7d3f4a504753bc04d0fdf4701986e20c2659c0cc 100644
 --- a/src/agents/harness/provider-route-selection.test.ts
 +++ b/src/agents/harness/provider-route-selection.test.ts
-@@ -15,6 +15,7 @@ import {
+@@ -15,8 +15,9 @@ import {
  } from "../model-catalog-fixtures.test-support.js";
  import { prepareAgentRuntimeAuth } from "../runtime-plan/prepare-auth.js";
  import { registerAgentHarness } from "./registry.js";
 +import { resolveAgentHarnessSelectionDecision } from "./selection-decision.js";
  import { selectAgentHarness, selectAgentHarnessForPreparedModelProviders } from "./selection.js";
- import { projectPreparedModelProvider } from "./support.js";
+-import { projectPreparedModelProvider } from "./support.js";
++import { buildAgentHarnessSupportContext, projectPreparedModelProvider } from "./support.js";
  import type { AgentHarness } from "./types.js";
-@@ -145,3 +146,50 @@ describe("registered provider route selection", () => {
+ 
+ let registrySnapshot: ReturnType<typeof captureActivePluginRegistrySnapshot>;
+@@ -145,3 +146,70 @@ describe("registered provider route selection", () => {
      ).toThrow(/requires subscription authentication/);
    });
  });
@@ -3050,6 +3087,26 @@ index a81653f9e17152e72cf194f6b35d270a037a334e..2ae66c4de9ee81c9b2a6859be183045d
 +    }),
 +  ).toThrow("requires prepared model routes");
 +});
++
++it.each(["api", "baseUrl"] as const)(
++  "does not reconstruct missing final %s from authored metadata",
++  (key) => {
++    const facts = { api: "openai-responses", baseUrl: "https://native.example/v1" };
++    const params = {
++      provider: "fixture-native",
++      modelId: "fixture-model",
++      requestedRuntime: "fixture-native",
++      config: providerConfig("fixture-native", { ...facts, api: "openai-responses", models: [] }),
++      modelProvider: { ...facts, [key]: undefined },
++    };
++    expect(buildAgentHarnessSupportContext(params).modelProvider?.[key]).toBe(facts[key]);
++    expect(
++      buildAgentHarnessSupportContext({ ...params, preparedModelProvider: true }).modelProvider?.[
++        key
++      ],
++    ).toBeUndefined();
++  },
++);
 diff --git a/src/agents/harness/selection-decision.ts b/src/agents/harness/selection-decision.ts
 index 461ab4b1ff471ca0c22468215f6600502279f4f7..29585c44176e6d3c73ea6dc10212d55b06c7199e 100644
 --- a/src/agents/harness/selection-decision.ts
@@ -3443,11 +3500,882 @@ index c1ba1458efabe7001c39106319e143949478734c..c0fd031b7b748e88331d30d44e63b3c8
        return result;
      } finally {
        modelExecution?.release();
+diff --git a/src/agents/harness/support.ts b/src/agents/harness/support.ts
+index 076dca282764ada411696cf407d41a4ff1565d76..f6c680255e59911d2f4ce9a23a6d70996fb628ef 100644
+--- a/src/agents/harness/support.ts
++++ b/src/agents/harness/support.ts
+@@ -173,8 +173,14 @@ export function buildAgentHarnessSupportContext(
+       ? "present"
+       : "none";
+   const modelProviderFacts = {
+-    api: params.modelProvider?.api ?? configuredModelProvider?.api,
+-    baseUrl: params.modelProvider?.baseUrl ?? configuredModelProvider?.baseUrl,
++    // Final preparation is authoritative, including missing facts. Authored
++    // metadata may seed preparation, but cannot repair an incomplete final route.
++    api: params.preparedModelProvider
++      ? params.modelProvider?.api
++      : (params.modelProvider?.api ?? configuredModelProvider?.api),
++    baseUrl: params.preparedModelProvider
++      ? params.modelProvider?.baseUrl
++      : (params.modelProvider?.baseUrl ?? configuredModelProvider?.baseUrl),
+     azureApiVersion:
+       params.modelProvider?.azureApiVersion ?? configuredModelProvider?.azureApiVersion,
+     request: params.modelProvider?.request ?? configuredModelProvider?.request,
+diff --git a/src/agents/model-auth-selected-credential.ts b/src/agents/model-auth-selected-credential.ts
+index 5d1fdcc297bf473631b4ba1e3e51a2c42cdfeb48..add289d39f9574fff745ce30305ad61c4462fd3e 100644
+--- a/src/agents/model-auth-selected-credential.ts
++++ b/src/agents/model-auth-selected-credential.ts
+@@ -3,7 +3,7 @@ import type { ProviderModelRouteAuthRequirement } from "../plugin-sdk/provider-m
+ import { resolveProviderModelRouteAuthRequirement } from "./provider-model-route-auth.js";
+ 
+ export type SelectedModelCredential =
+-  | { source: "harness" }
++  | { source: "harness"; requirement?: ProviderModelRouteAuthRequirement }
+   | ({ mode?: string; requirement?: ProviderModelRouteAuthRequirement; identityKey: string } & (
+       | { source: "profile"; profileId: string }
+       | { source: "direct"; provider: string }
+diff --git a/src/agents/model-catalog-decisions.ts b/src/agents/model-catalog-decisions.ts
+index 601d39a60f1d9fe85f1ec404ffc5ea20fef491d8..67f0fa43790278f53ff1b08b3d8148999b24257a 100644
+--- a/src/agents/model-catalog-decisions.ts
++++ b/src/agents/model-catalog-decisions.ts
+@@ -254,6 +254,7 @@ export function createModelCatalogDecisions(params: ModelCatalogDecisionParams)
+   });
+   const nativeEvaluator = prepareModelCatalogView({
+     ...params,
++    preparedAuthStore: authStore,
+     snapshot,
+     workspaceDir,
+     profileProvider,
+diff --git a/src/agents/model-catalog-native-auth.ts b/src/agents/model-catalog-native-auth.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..218c642139100ec0656e7bb2e45fb4ba9e36a260
+--- /dev/null
++++ b/src/agents/model-catalog-native-auth.ts
+@@ -0,0 +1,147 @@
++import { normalizeProviderId } from "@openclaw/model-catalog-core/provider-id";
++import { stripSelfProviderModelPrefix } from "@openclaw/model-catalog-core/provider-model-id-normalization";
++import {
++  createModelProviderRouteOverrideResolver,
++  resolveMergedModelProviderConfig,
++} from "../config/model-provider-config.js";
++import type { OpenClawConfig } from "../config/types.openclaw.js";
++import type { ProviderModelRouteCandidate } from "../plugin-sdk/provider-model-types.js";
++import type { PluginMetadataSnapshot } from "../plugins/plugin-metadata-snapshot.types.js";
++import { resolveProviderRefOwnership } from "../plugins/providers.js";
++import { hasDeclaredAuthProfileSelection } from "./auth-profiles/order.js";
++import type { AuthProfileStore } from "./auth-profiles/types.js";
++import { buildAgentHarnessSupportContext } from "./harness/support.js";
++import type { AgentHarness, AgentHarnessSupportContext } from "./harness/types.js";
++import type { ModelAuthAvailabilityEvaluation } from "./model-auth-availability.js";
++import { hasAuthoredProviderRequestParams } from "./model-extra-params.js";
++import { splitTrailingAuthProfile } from "./model-ref-profile.js";
++import { resolveProviderIdForAuth } from "./provider-auth-aliases.js";
++
++type NativeCatalogAuth =
++  | { kind: "unmanaged" }
++  | { kind: "host"; evaluation: ModelAuthAvailabilityEvaluation }
++  | { kind: "bootstrap"; route: ProviderModelRouteCandidate; support: AgentHarnessSupportContext };
++
++/** Metadata opt-in chooses the native auth owner, never supplies account presence. */
++export function prepareConfiguredNativeCatalogAuth(params: {
++  cfg: OpenClawConfig;
++  agentId: string;
++  workspaceDir?: string;
++  metadataSnapshot: PluginMetadataSnapshot;
++  preparedAuthStore?: AuthProfileStore;
++  preferredProfileId?: string;
++  pinnedProfileId?: string;
++  profileProvider?: string;
++  provider: string;
++  modelId: string;
++  runtime: string;
++  host: ModelAuthAvailabilityEvaluation;
++  contextManagement?: AgentHarness["contextManagement"];
++}): NativeCatalogAuth {
++  const { host, provider, runtime } = params;
++  const configured = resolveMergedModelProviderConfig(params.cfg, provider);
++  const route =
++    host.routeResolution?.kind === "routes" && host.routeResolution.routes.length === 1
++      ? host.routeResolution.routes[0]
++      : undefined;
++  if (
++    configured?.agentRuntime?.id !== runtime ||
++    route?.authRequirement !== "subscription" ||
++    !route.runtimePolicy?.compatibleIds.includes(runtime)
++  ) {
++    return { kind: "unmanaged" };
++  }
++  const lookup = {
++    config: params.cfg,
++    workspaceDir: params.workspaceDir,
++    metadataSnapshot: params.metadataSnapshot,
++  };
++  const sameProvider =
++    !params.profileProvider ||
++    resolveProviderIdForAuth(params.profileProvider, lookup) ===
++      resolveProviderIdForAuth(provider, lookup);
++  if (
++    configured.apiKey !== undefined ||
++    configured.auth !== undefined ||
++    params.preparedAuthStore === undefined ||
++    (sameProvider && (params.preferredProfileId || params.pinnedProfileId)) ||
++    host.selectedCredential ||
++    host.selectedAuthMode ||
++    host.selectedProfileId ||
++    host.availabilityAuthoritative ||
++    host.unavailableReason !== "missing-auth" ||
++    route.requestTransportOverrides !== "none" ||
++    hasDeclaredAuthProfileSelection({
++      cfg: params.cfg,
++      provider,
++      store: params.preparedAuthStore,
++      authAliasLookupParams: lookup,
++    })
++  ) {
++    // A native row is metadata, not an escape from a rejected/filtered account.
++    // Preserve positive host decisions and make negative decisions binding at spawn.
++    return {
++      kind: "host",
++      evaluation:
++        host.availability === false && !host.availabilityAuthoritative
++          ? { ...host, availabilityAuthoritative: true }
++          : host,
++    };
++  }
++  return {
++    kind: "bootstrap",
++    route,
++    support: buildAgentHarnessSupportContext({
++      config: params.cfg,
++      agentId: params.agentId,
++      provider,
++      modelId: params.modelId,
++      requestedRuntime: runtime,
++      contextManagement: params.contextManagement,
++      preparedModelProvider: true,
++      providerOwnership: resolveProviderRefOwnership({ provider, ...lookup }),
++      modelProvider: {
++        ...route,
++        preparedAuth: { source: "harness", requirement: route.authRequirement },
++      },
++    }),
++  };
++}
++
++/** Captured host binding stays separate from live native account observation. */
++export function hasAuthoredCatalogHostBinding(
++  params: Parameters<typeof prepareConfiguredNativeCatalogAuth>[0],
++): boolean {
++  const provider = params.provider;
++  const sameProvider =
++    !params.profileProvider || normalizeProviderId(params.profileProvider) === provider;
++  const configured = resolveMergedModelProviderConfig(params.cfg, provider);
++  const modelKey = (id: string) =>
++    stripSelfProviderModelPrefix(provider, splitTrailingAuthProfile(id).model.trim()).trim();
++  // This view captures configuration; native account readiness remains live below.
++  return Boolean(
++    (sameProvider && params.preferredProfileId) ||
++    (sameProvider && params.pinnedProfileId) ||
++    configured?.api ||
++    configured?.baseUrl ||
++    configured?.apiKey ||
++    configured?.auth ||
++    configured?.models?.some(
++      (model) => modelKey(model.id) === modelKey(params.modelId) && (model.api || model.baseUrl),
++    ) ||
++    Object.keys(params.cfg.auth?.order ?? {}).some((id) => normalizeProviderId(id) === provider) ||
++    Object.values(params.cfg.auth?.profiles ?? {}).some(
++      (profile) => normalizeProviderId(profile.provider) === provider,
++    ) ||
++    createModelProviderRouteOverrideResolver({
++      authoredConfig: params.cfg,
++      provider,
++    })(params.modelId) === "present" ||
++    hasAuthoredProviderRequestParams({
++      config: params.cfg,
++      provider,
++      modelId: params.modelId,
++      agentId: params.agentId,
++    }),
++  );
++}
+diff --git a/src/agents/model-catalog-view.test.ts b/src/agents/model-catalog-view.test.ts
+index c49540c7b8611f0f621028cf124d0525ac388550..c79f0171a30cd621ca233ccf68e804ef4aa0dfa0 100644
+--- a/src/agents/model-catalog-view.test.ts
++++ b/src/agents/model-catalog-view.test.ts
+@@ -1,8 +1,10 @@
+ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+ import type { ModelProviderConfig } from "../config/types.models.js";
+ import type { OpenClawConfig } from "../config/types.openclaw.js";
++import type { ProviderModelRouteCandidate } from "../plugin-sdk/provider-model-types.js";
+ import { createPluginMetadataSnapshotFixture } from "../plugins/plugin-metadata.test-support.js";
+ import * as providerPolicySurface from "../plugins/provider-policy-surface.js";
++import type { AuthProfileStore } from "./auth-profiles/types.js";
+ import type { ModelAuthAvailabilityEvaluation } from "./model-auth-availability.js";
+ import {
+   harnessRegistry,
+@@ -426,3 +428,199 @@ it.each([
+     expect(view.selectRuntimeEntry({ entry: base, runtimeId, allowApiFallback })).toEqual(selected);
+   },
+ );
++
++describe("metadata-only native subscription opt-in", () => {
++  function fixture() {
++    const route: ProviderModelRouteCandidate = {
++      api: "anthropic-messages",
++      baseUrl: "https://native.invalid",
++      authRequirement: "subscription",
++      requestTransportOverrides: "none",
++      runtimePolicy: { compatibleIds: ["native-test"] },
++    };
++    const cfg = providerConfig("custom", {
++      api: route.api,
++      baseUrl: route.baseUrl,
++      models: [model("native-model")],
++      agentRuntime: { id: "native-test" },
++    });
++    const store: AuthProfileStore = { version: 1, profiles: {} };
++    const read = vi.fn(
++      subscriptionReadiness as () => ReturnType<typeof subscriptionReadiness> | undefined,
++    );
++    const registry = nativeRegistry(read);
++    const supports = vi
++      .spyOn(registry.agentHarnesses[0]!.harness, "supports")
++      .mockImplementation((ctx) => ({
++        supported:
++          ctx.providerOwnerStatus === "owned" &&
++          ctx.providerOwnerPluginIds?.length === 1 &&
++          ctx.providerOwnerPluginIds[0] === "native-test" &&
++          ctx.modelProvider?.api === "anthropic-messages" &&
++          ctx.modelProvider.baseUrl === "https://native.invalid" &&
++          ctx.modelProvider.preparedAuth?.source === "harness" &&
++          ctx.modelProvider.preparedAuth.requirement === "subscription" &&
++          ctx.modelProvider.requestTransportOverrides === "none" &&
++          ctx.modelProvider.endpointOverrides === "present" &&
++          ctx.modelProvider.runtimePolicy?.compatibleIds.includes("native-test") === true,
++      }));
++    const host: ModelAuthAvailabilityEvaluation = {
++      availability: false,
++      unavailableReason: "missing-auth",
++      routeResolution: { kind: "routes", routes: [route] },
++      selectedRoute: route,
++    };
++    const options: ViewOptions = {
++      ...facts(cfg),
++      snapshot: snapshot([nativeEntry]),
++      preparedAuthStore: store,
++      observationConfig: cfg,
++      isCurrent: () => true,
++      pluginRegistry: registry,
++      metadataSnapshot: createPluginMetadataSnapshotFixture({
++        plugins: [{ id: "native-test", providers: ["custom"] }],
++      }),
++    };
++    return {
++      cfg,
++      store,
++      route,
++      host,
++      read,
++      supports,
++      registry,
++      options,
++      evaluate: () =>
++        prepareModelCatalogView(options).evaluateNative(nativeEntry, host, "native-test"),
++    };
++  }
++  it("retains the exact route and checks current account evidence with complete support facts", () => {
++    const f = fixture();
++    const view = prepareModelCatalogView(f.options);
++    const evaluate = () => view.evaluateNative(nativeEntry, f.host, "native-test");
++    expect(evaluate()).toMatchObject({
++      availability: true,
++      availabilityAuthoritative: true,
++      selectedAuthMode: "oauth",
++      selectedRoute: f.route,
++      runtimeAuth: { id: "native-test", source: "native" },
++      selectedCredential: { source: "harness", requirement: "subscription" },
++    });
++    expect(f.read).toHaveBeenCalledWith(
++      expect.objectContaining({
++        config: f.cfg,
++        agentId: "main",
++        agentDir: f.options.agentDir,
++        workspaceDir: f.options.workspaceDir,
++        provider: "custom",
++        modelId: "native-model",
++      }),
++    );
++    expect(f.supports).toHaveBeenCalledOnce();
++    f.read.mockReturnValue(undefined);
++    expect(evaluate()).toMatchObject({ availability: false, runtimeAuth: { id: "native-test" } });
++    f.read.mockReturnValue({ accountType: "api", authMode: "api_key" });
++    expect(evaluate()).toMatchObject({ availability: false });
++    f.read.mockReturnValue(subscriptionReadiness());
++    f.options.isCurrent = () => false;
++    expect(
++      prepareModelCatalogView(f.options).evaluateNative(nativeEntry, f.host, "native-test"),
++    ).toMatchObject({ availability: false });
++    delete f.registry.agentHarnesses[0]!.harness.readModelCatalogReadiness;
++    f.options.isCurrent = () => true;
++    expect(f.evaluate()).toMatchObject({ availability: false });
++  });
++  it.each([
++    "literal",
++    "empty key",
++    "secret ref",
++    "auth mode",
++    "empty order",
++    "missing ordered profile",
++    "expired profile",
++    "missing profile",
++    "config profile",
++    "pinned",
++    "preferred",
++    "direct",
++    "profile",
++    "authoritative rejection",
++    "wrong runtime",
++    "api route",
++    "wrong policy",
++    "missing store",
++  ])("never replaces declared or incompatible auth: %s", (kind) => {
++    const f = fixture(),
++      provider = f.cfg.models!.providers!.custom!;
++    if (kind === "literal") provider.apiKey = "synthetic-test-only";
++    if (kind === "empty key") provider.apiKey = "";
++    if (kind === "secret ref")
++      provider.apiKey = { source: "env", provider: "default", id: "TEST_MISSING_KEY" };
++    if (kind === "auth mode") provider.auth = "token";
++    if (kind === "empty order") f.cfg.auth = { order: { custom: [] } };
++    if (kind === "missing ordered profile") f.store.order = { custom: ["custom:missing"] };
++    if (kind === "expired profile")
++      f.store.profiles.x = { type: "token", provider: "custom", token: "synthetic", expires: 1 };
++    if (kind === "missing profile") f.store.profiles.x = { type: "api_key", provider: "custom" };
++    if (kind === "config profile")
++      f.cfg.auth = { profiles: { x: { provider: "custom", mode: "token" } } };
++    if (kind === "pinned") f.options.pinnedProfileId = "custom:x";
++    if (kind === "preferred") f.options.preferredProfileId = "custom:x";
++    if (kind === "direct") {
++      f.host.selectedAuthMode = "token";
++      f.host.selectedCredential = {
++        source: "direct",
++        provider: "custom",
++        identityKey: "direct:custom",
++      };
++    }
++    if (kind === "profile") {
++      f.host.selectedAuthMode = "token";
++      f.host.selectedCredential = {
++        source: "profile",
++        profileId: "custom:x",
++        identityKey: "profile:custom:x",
++      };
++    }
++    if (kind === "authoritative rejection") f.host.availabilityAuthoritative = true;
++    if (kind === "wrong runtime") provider.agentRuntime = { id: "other" };
++    if (kind === "api route") f.route.authRequirement = "api-key";
++    if (kind === "wrong policy") f.route.runtimePolicy = { compatibleIds: ["other"] };
++    if (kind === "missing store") delete f.options.preparedAuthStore;
++    expect(f.evaluate()).toMatchObject(f.host);
++    expect(f.evaluate().runtimeAuth).toBeUndefined();
++    expect(f.read).not.toHaveBeenCalled();
++  });
++  it.each(["ambiguous owner", "modified endpoint", "request override"])(
++    "retains strict support rejection for %s",
++    (kind) => {
++      const f = fixture();
++      if (kind === "ambiguous owner")
++        f.options.metadataSnapshot = createPluginMetadataSnapshotFixture({
++          plugins: [
++            { id: "native-test", providers: ["custom"] },
++            { id: "second", providers: ["custom"] },
++          ],
++        });
++      if (kind === "modified endpoint") f.route.baseUrl = "https://modified.invalid";
++      if (kind === "request override")
++        f.cfg.models!.providers!.custom!.request = {
++          proxy: { mode: "explicit-proxy", url: "http://proxy.invalid" },
++        };
++      expect(f.evaluate().availability).toBe(false);
++      expect(f.read).not.toHaveBeenCalled();
++    },
++  );
++  it("keeps another provider session pin outside the native account scope", () => {
++    const f = fixture();
++    f.options.profileProvider = "unrelated";
++    f.options.pinnedProfileId = "unrelated:account";
++    f.options.preferredProfileId = "unrelated:account";
++    expect(f.evaluate().availability).toBe(true);
++  });
++  it("does not treat an unrelated account as this provider's auth intent", () => {
++    const f = fixture();
++    f.store.profiles.x = { provider: "unrelated", type: "api_key", key: "synthetic-only" };
++    expect(f.evaluate().availability).toBe(true);
++  });
++});
+diff --git a/src/agents/model-catalog-view.ts b/src/agents/model-catalog-view.ts
+index b8292afda19735b3267b1a76b30c9f26f7f127ae..69234129176da604362393ceee1c054e190c780d 100644
+--- a/src/agents/model-catalog-view.ts
++++ b/src/agents/model-catalog-view.ts
+@@ -1,11 +1,6 @@
+ /** Keeps public and private runtime projections on the same captured catalog. */
+ import { normalizeProviderId } from "@openclaw/model-catalog-core/provider-id";
+-import { stripSelfProviderModelPrefix } from "@openclaw/model-catalog-core/provider-model-id-normalization";
+ import { normalizeOptionalString } from "@openclaw/normalization-core/string-coerce";
+-import {
+-  createModelProviderRouteOverrideResolver,
+-  resolveMergedModelProviderConfig,
+-} from "../config/model-provider-config.js";
+ import type { SessionEntry } from "../config/sessions.js";
+ import type { OpenClawConfig } from "../config/types.openclaw.js";
+ import type { ProviderModelRouteSource } from "../plugin-sdk/provider-model-types.js";
+@@ -21,18 +16,20 @@ import {
+   resolveNativeModelPrimary,
+   resolveAgentWorkspaceDir,
+ } from "./agent-scope.js";
++import type { AuthProfileStore } from "./auth-profiles/types.js";
+ import { DEFAULT_PROVIDER } from "./defaults.js";
+ import { resolveAgentHarnessPolicy } from "./harness/policy.js";
+ import type { ModelAuthAvailabilityEvaluation } from "./model-auth-availability.js";
+-import { resolveSelectedModelCredential } from "./model-auth-selected-credential.js";
++import {
++  hasAuthoredCatalogHostBinding,
++  prepareConfiguredNativeCatalogAuth,
++} from "./model-catalog-native-auth.js";
+ import {
+   projectModelCatalogEntryForRoute,
+   createConfiguredModelCatalogOverridesResolver,
+   type ModelCatalogRouteProjection,
+ } from "./model-catalog-route.js";
+ import type { ModelCatalogEntry, ModelCatalogSnapshot } from "./model-catalog.types.js";
+-import { hasAuthoredProviderRequestParams } from "./model-extra-params.js";
+-import { splitTrailingAuthProfile } from "./model-ref-profile.js";
+ import type { ModelRef } from "./model-ref-shared.js";
+ import { buildConfiguredModelCatalog as buildInventoryCatalog } from "./model-selection-shared.js";
+ import {
+@@ -40,6 +37,7 @@ import {
+   RUNTIME_MODEL_VISIBILITY_NORMALIZATION,
+ } from "./model-visibility-policy.js";
+ import { createModelCatalogIdentityKeyResolver } from "./openai-model-routes.js";
++import { resolveProviderModelRouteAuthRequirement } from "./provider-model-route-auth.js";
+ 
+ type ModelCatalogBrowseView = "default" | "configured" | "provider-config" | "all";
+ 
+@@ -205,6 +203,7 @@ export function prepareModelCatalogView(params: {
+   pluginRegistry?: PluginRegistry;
+   isCurrent?: () => boolean;
+   observationConfig?: OpenClawConfig;
++  preparedAuthStore?: AuthProfileStore;
+   preferredProfileId?: string;
+   pinnedProfileId?: string;
+   profileProvider?: string;
+@@ -324,55 +323,32 @@ export function prepareModelCatalogView(params: {
+         entry.nativeRuntime === runtime ||
+         routes.variantsOf(entry)?.some((variant) => variant.nativeRuntime === runtime) === true;
+       const provider = normalizeProviderId(entry.provider);
++      const authParams = { ...params, provider, modelId: entry.id, runtime, host };
+       if (prepared.hostConfigured === undefined) {
+-        const sameProvider =
+-          !params.profileProvider || normalizeProviderId(params.profileProvider) === provider;
+-        const configured = resolveMergedModelProviderConfig(params.cfg, provider);
+-        const modelKey = (id: string) =>
+-          stripSelfProviderModelPrefix(provider, splitTrailingAuthProfile(id).model.trim()).trim();
+-        // This view captures configuration; native account readiness remains live below.
+-        prepared.hostConfigured = Boolean(
+-          (sameProvider && params.preferredProfileId) ||
+-          (sameProvider && params.pinnedProfileId) ||
+-          configured?.api ||
+-          configured?.baseUrl ||
+-          configured?.apiKey ||
+-          configured?.auth ||
+-          configured?.models?.some(
+-            (model) => modelKey(model.id) === modelKey(entry.id) && (model.api || model.baseUrl),
+-          ) ||
+-          Object.keys(params.cfg.auth?.order ?? {}).some(
+-            (id) => normalizeProviderId(id) === provider,
+-          ) ||
+-          Object.values(params.cfg.auth?.profiles ?? {}).some(
+-            (profile) => normalizeProviderId(profile.provider) === provider,
+-          ) ||
+-          createModelProviderRouteOverrideResolver({
+-            authoredConfig: params.cfg,
+-            provider,
+-          })(entry.id) === "present" ||
+-          hasAuthoredProviderRequestParams({
+-            config: params.cfg,
+-            provider,
+-            modelId: entry.id,
+-            agentId: params.agentId,
+-          }),
+-        );
++        prepared.hostConfigured = hasAuthoredCatalogHostBinding(authParams);
++      }
++      const registry = params.observationConfig
++        ? params.pluginRegistry
++        : (params.pluginRegistry ?? getActivePluginRegistry());
++      const harness = registry?.agentHarnesses.find(
++        (registration) => registration.harness.id === runtime,
++      )?.harness;
++      const nativeAuth = prepareConfiguredNativeCatalogAuth({
++        ...authParams,
++        contextManagement: harness?.contextManagement,
++      });
++      if (nativeAuth.kind === "host") {
++        return nativeAuth.evaluation;
+       }
++      const nativeRoute = nativeAuth.kind === "bootstrap" ? nativeAuth.route : undefined;
+       // Native account evidence cannot replace an authored host binding or live host credentials.
+       if (
+-        prepared.hostConfigured ||
++        (prepared.hostConfigured && !nativeRoute) ||
+         (host.selectedAuthMode &&
+           (host.selectedCredential?.source !== "harness" || !observedNative))
+       ) {
+         return host;
+       }
+-      const registry = params.observationConfig
+-        ? params.pluginRegistry
+-        : (params.pluginRegistry ?? getActivePluginRegistry());
+-      const harness = registry?.agentHarnesses.find(
+-        (registration) => registration.harness.id === runtime,
+-      )?.harness;
+       if (
+         !harness?.readModelCatalogReadiness &&
+         !observedNative &&
+@@ -386,16 +362,21 @@ export function prepareModelCatalogView(params: {
+         ready =
+           isCurrent() &&
+           harness?.authBootstrap === "harness" &&
+-          harness.supports({
+-            provider,
+-            modelId: entry.id,
+-            requestedRuntime: runtime,
+-            modelProvider: {
+-              preparedAuth: { source: "harness" },
+-              endpointOverrides: "none",
+-              requestTransportOverrides: "none",
+-            },
+-          }).supported;
++          (!nativeRoute || harness.readModelCatalogReadiness !== undefined) &&
++          harness.supports(
++            nativeAuth.kind === "bootstrap"
++              ? nativeAuth.support
++              : {
++                  provider,
++                  modelId: entry.id,
++                  requestedRuntime: runtime,
++                  modelProvider: {
++                    preparedAuth: { source: "harness" },
++                    endpointOverrides: "none",
++                    requestTransportOverrides: "none",
++                  },
++                },
++          ).supported;
+         const observation = ready
+           ? harness?.readModelCatalogReadiness?.({
+               config: params.observationConfig ?? params.cfg,
+@@ -406,7 +387,12 @@ export function prepareModelCatalogView(params: {
+               modelId: entry.id,
+             })
+           : undefined;
+-        ready = ready && (!harness?.readModelCatalogReadiness || observation !== undefined);
++        ready =
++          ready &&
++          (!harness?.readModelCatalogReadiness || observation !== undefined) &&
++          (!nativeRoute ||
++            resolveProviderModelRouteAuthRequirement(observation?.authMode) ===
++              nativeRoute.authRequirement);
+         authMode = ready ? observation?.authMode : undefined;
+       } catch {
+         // A failed/disposed owner supplies no account observation; do not infer host readiness.
+@@ -414,21 +400,23 @@ export function prepareModelCatalogView(params: {
+         authMode = undefined;
+       }
+       // A native catalog owner without an observation is unknown, not missing host API auth.
+-      const availability = observedNative
+-        ? ready
+-        : ready && harness?.readModelCatalogReadiness
+-          ? true
+-          : undefined;
++      const availability =
++        nativeRoute || observedNative
++          ? ready
++          : ready && harness?.readModelCatalogReadiness
++            ? true
++            : undefined;
+       return {
+         availability,
+         availabilityAuthoritative: true,
+-        routeResolution: null,
++        routeResolution: nativeRoute ? host.routeResolution : null,
++        ...(nativeRoute ? { selectedRoute: nativeRoute } : {}),
+         ...(host.requestedRuntimeId ? { requestedRuntimeId: host.requestedRuntimeId } : {}),
+         runtimeAuth: { id: runtime, source: "native" },
+-        selectedCredential: resolveSelectedModelCredential({
+-          provider,
+-          runtimeAuth: { id: runtime, source: "native" },
+-        }),
++        selectedCredential: {
++          source: "harness",
++          ...(nativeRoute ? { requirement: nativeRoute.authRequirement } : {}),
++        },
+         ...(authMode ? { selectedAuthMode: authMode } : {}),
+       };
+     },
+@@ -581,6 +569,9 @@ export async function loadPreparedModelCatalogView(
+     return {
+       ...prepareModelCatalogView({
+         cfg: owner.config,
++        preparedAuthStore: store,
++        pluginRegistry: owner.pluginRegistry,
++        observationConfig: owner.observationConfig,
+         agentId: params.agentId,
+         agentDir: owner.agentDir,
+         workspaceDir:
+diff --git a/src/agents/model-runtime-choice.native.test.ts b/src/agents/model-runtime-choice.native.test.ts
+index b8cb7abdce6375ee8b810682d58c831cd645ee31..bb89bc50fb2dc96354539e359d2538cb12d38526 100644
+--- a/src/agents/model-runtime-choice.native.test.ts
++++ b/src/agents/model-runtime-choice.native.test.ts
+@@ -3,6 +3,7 @@ import { prepareModelSelectionRuntime } from "../auto-reply/reply/model-runtime-
+ import type { SessionEntry } from "../config/sessions/types.js";
+ import type { OpenClawConfig } from "../config/types.openclaw.js";
+ import { createPluginMetadataSnapshotFixture } from "../plugins/plugin-metadata.test-support.js";
++import * as providerPolicySurface from "../plugins/provider-policy-surface.js";
+ import { createEmptyPluginRegistry } from "../plugins/registry-empty.js";
+ import { createDeferredCore } from "../shared/deferred.js";
+ import { withOpenClawTestState } from "../test-utils/openclaw-test-state.js";
+@@ -51,6 +52,7 @@ beforeEach(() => {
+   published.owner = undefined;
+ });
+ afterEach(() => {
++  vi.restoreAllMocks();
+   cliBackendsTesting.resetDepsForTest();
+   vi.unstubAllEnvs();
+ });
+@@ -726,3 +728,132 @@ it("renews an implicit native observation only when catalog preparation is allow
+     runtime: "native-test",
+   });
+ });
++
++it.each([
++  "ready",
++  "cold",
++  "unavailable",
++  "synthetic-marker",
++  "empty-order",
++  "expired-profile",
++  "config-only-profile",
++  "auth-rejected",
++  "valid-profile",
++] as const)(
++  "requires native subscription observation through the real choice entry (%s)",
++  async (state) => {
++    const runtime = "native-test";
++    const rejected = [
++      "valid-profile",
++      "empty-order",
++      "expired-profile",
++      "config-only-profile",
++      "auth-rejected",
++    ].includes(state);
++    let ready = state === "ready" || rejected;
++    const route = {
++      api: "anthropic-messages" as const,
++      baseUrl: "https://native.invalid",
++      authRequirement: "subscription" as const,
++      requestTransportOverrides: "none" as const,
++      runtimePolicy: { compatibleIds: [runtime] },
++    };
++    vi.spyOn(providerPolicySurface, "resolveDirectBundledProviderPolicySurface").mockImplementation(
++      (provider) =>
++        provider === "fixture"
++          ? {
++              resolveModelRoutes: () => ({
++                kind: "routes",
++                routes: [route],
++                defaultRuntimeId: runtime,
++              }),
++            }
++          : null,
++    );
++    const cfg: OpenClawConfig = {
++      ...configFor("fixture", route.baseUrl, { api: route.api }),
++      plugins: { entries: { [runtime]: { enabled: true } } },
++    };
++    cfg.models!.providers!.fixture!.agentRuntime = { id: runtime };
++    if (state === "empty-order") cfg.auth = { order: { fixture: [] } };
++    if (state === "config-only-profile")
++      cfg.auth = { profiles: { missing: { provider: "fixture", mode: "token" } } };
++    const entry: ModelCatalogEntry = {
++      provider: "fixture",
++      id: "model",
++      name: "Model",
++      api: route.api,
++      baseUrl: route.baseUrl,
++      ...(state === "cold" ? {} : { nativeRuntime: runtime }),
++    };
++    const read = vi.fn(() =>
++      ready ? { accountType: "subscription", authMode: "oauth" } : undefined,
++    );
++    const registry = harnessRegistry(runtime, {
++      authBootstrap: "harness",
++      readModelCatalogReadiness: read,
++      supports: (ctx) => ({
++        supported:
++          ctx.providerOwnerStatus === "owned" &&
++          ctx.modelProvider?.preparedAuth?.source === "harness" &&
++          ctx.modelProvider.preparedAuth.requirement === "subscription" &&
++          ctx.modelProvider.api === route.api &&
++          ctx.modelProvider.baseUrl === route.baseUrl &&
++          ctx.modelProvider.runtimePolicy?.compatibleIds.includes(runtime) === true,
++      }),
++    });
++    const renew = vi.fn(async () => {
++      ready = state === "cold";
++      const refreshed = { ...entry, nativeRuntime: runtime };
++      return { entries: [refreshed], routeVariants: [refreshed] };
++    });
++    const owner = {
++      ...createModelRuntimeChoiceOwnerFixture(cfg, () => true, {
++        pluginRegistry: registry,
++        modelCatalog: {
++          entries: [entry],
++          routeVariants: [entry],
++          providerOutcomes:
++            state === "auth-rejected" ? [{ provider: "fixture", status: "auth-rejected" }] : [],
++        },
++        metadataSnapshot: createPluginMetadataSnapshotFixture({
++          plugins: [{ id: runtime, providers: ["fixture"] }],
++        }),
++        authModes: state === "synthetic-marker" ? { fixture: "api_key" } : {},
++      }),
++      loadNativeModelCatalog: renew,
++    };
++    bindPreparedModelRuntimeAuth(owner, {
++      store: {
++        version: 1,
++        profiles:
++          state === "expired-profile" || state === "valid-profile"
++            ? {
++                expired: {
++                  provider: "fixture",
++                  type: "token",
++                  token: "synthetic-fixture",
++                  expires: state === "valid-profile" ? Date.now() + 60_000 : 1,
++                },
++              }
++            : {},
++      },
++    });
++    published.owner = owner;
++    const choice = await prepareModelChoice({
++      cfg,
++      agentId: "main",
++      raw: "fixture/model",
++      source: "override",
++      fallbacks: [],
++    });
++    expect(choice.kind).toBe(state === "ready" || state === "cold" ? "resolved" : "unavailable");
++    if (state === "synthetic-marker" || rejected) {
++      expect(read).not.toHaveBeenCalled();
++      expect(renew).not.toHaveBeenCalled();
++    } else {
++      expect(read).toHaveBeenCalled();
++      expect(renew).toHaveBeenCalledTimes(state === "ready" ? 0 : 1);
++    }
++  },
++);
+diff --git a/src/agents/model-runtime-choice.ts b/src/agents/model-runtime-choice.ts
+index 24413fecd0c8b4030a8adbe8df0bb03142524527..00aa84a9b6f34c2913ef9e3ba2be2a83c87c28e0 100644
+--- a/src/agents/model-runtime-choice.ts
++++ b/src/agents/model-runtime-choice.ts
+@@ -242,6 +242,16 @@ export async function prepareModelChoice(params: {
+             runtimeId: selectedRuntime,
+           });
+           if (nativeModel) {
++            // A native row supplies metadata, not compatibility with the selected credential.
++            if (
++              selectedRuntime &&
++              decisions.runtimeChoices(entry)?.includes(selectedRuntime) === false
++            ) {
++              return {
++                kind: "unavailable",
++                error: `The selected account or route is not supported by native runtime ${selectedRuntime} for ${key}.`,
++              };
++            }
+             return decisions.isCurrent()
+               ? { kind: "resolved", ref, model: nativeModel }
+               : {
+diff --git a/src/agents/prepared-model-runtime-config-stamp.test.ts b/src/agents/prepared-model-runtime-config-stamp.test.ts
+index 702acfc089ab3613f552d002fd11354609cac638..ec503a2a907d23c8422e0a65795f6902ac0ab560 100644
+--- a/src/agents/prepared-model-runtime-config-stamp.test.ts
++++ b/src/agents/prepared-model-runtime-config-stamp.test.ts
+@@ -23,6 +23,7 @@ import {
+   loadPreparedModelRuntimeAuth,
+   bindPreparedModelRuntimeAuth,
+ } from "./prepared-model-runtime-auth.js";
++import { withPreparedModelRuntimePluginGenerationScope } from "./prepared-model-runtime-generation-scope.js";
+ import {
+   acquireReadOnlyPreparedModelRuntime,
+   acquireAgentRunPreparedModelRuntime,
+@@ -277,6 +278,16 @@ describe("prepared model runtime config stamps", () => {
+     );
+     observations.delete(discovery.config);
+     expect(evaluate(advanced).availability).toBe(false);
++    await using lease = await acquireAgentRunPreparedModelRuntime({ ...input, config: nextConfig });
++    expect(lease.snapshot.config).not.toBe(lease.snapshot.observationConfig);
++    await withPreparedModelRuntimePluginGenerationScope(
++      lease.pluginGeneration,
++      () =>
++        lease.snapshot.loadNativeModelCatalog!({ provider: "custom", modelId: "model", runtime }),
++      () => lease.snapshot,
++    );
++    expect(loadModelCatalog.mock.calls.at(-1)![0].config).toBe(advanced.observationConfig);
++    expect(evaluate(advanced).availability).toBe(true);
+   });
+ 
+   it("resolves startup config inside the serialized publication", async () => {
+diff --git a/src/agents/prepared-model-runtime.catalog-access.ts b/src/agents/prepared-model-runtime.catalog-access.ts
+index bc71fbe237a3b463ded644c5662761d8eca17cc6..c3df1524332abaa55991eda3f5b28efc85b54946 100644
+--- a/src/agents/prepared-model-runtime.catalog-access.ts
++++ b/src/agents/prepared-model-runtime.catalog-access.ts
+@@ -355,7 +355,7 @@ export function createPersistentModelCatalogAccess(
+         : params.isCurrent();
+     };
+     const input = borrowed
+-      ? { ...params.agentFacts.input, config: borrowed.config }
++      ? { ...params.agentFacts.input, config: borrowed.observationConfig ?? borrowed.config }
+       : params.agentFacts.input;
+     const capturedCatalog = borrowed
+       ? (readCapturedPreparedModelRuntimeCatalog(borrowed) ?? borrowed.modelCatalog)
+diff --git a/src/agents/provider-model-route-auth.ts b/src/agents/provider-model-route-auth.ts
+index 8df0aeed6add759d11cc44c79a5d63cd54973b70..f99907f0d3a3180b6fe727bbaf7633e8236fd9d0 100644
+--- a/src/agents/provider-model-route-auth.ts
++++ b/src/agents/provider-model-route-auth.ts
+@@ -304,7 +304,7 @@ export function selectProviderModelRouteAuth(params: {
+   configuredAuthMode?: string;
+   /** Explicit native auth owner allowed to defer an otherwise unowned route. */
+   runtimeAuthOwner?: { id: string };
+-  /** True only when no provider transport or credentials were authored. */
++  /** No authored credential intent; metadata-only providers require explicit native opt-in. */
+   allowNativeAuthOnSingleRoute?: boolean;
+ }): ProviderModelRouteAuthDecision {
+   const requiredProfile =
 diff --git a/src/agents/runtime-plan/auth.ts b/src/agents/runtime-plan/auth.ts
-index 104ccab6d00898ad1336f9ac89a17a8b2da7e884..3f7895941d52efd8b397b7f47b8c103e978a6f2f 100644
+index 104ccab6d00898ad1336f9ac89a17a8b2da7e884..32b5b0da55f4a9274487911ed066fb70d4971eac 100644
 --- a/src/agents/runtime-plan/auth.ts
 +++ b/src/agents/runtime-plan/auth.ts
-@@ -105,3 +105,18 @@ export function buildAgentRuntimeAuthPlan(params: {
+@@ -5,7 +5,7 @@ import {
+   type ProviderAuthAliasLookupParams,
+   resolveProviderIdForAuth,
+ } from "../provider-auth-aliases.js";
+-import type { AgentRuntimeAuthPlan } from "./types.js";
++import type { AgentRuntimeAuthPlan, PreparedAgentRuntimeAuthAttempt } from "./types.js";
+ 
+ const CODEX_HARNESS_AUTH_PROVIDER = "openai";
+ // Empty metadata disables plugin alias lookups without changing the downstream
+@@ -105,3 +105,30 @@ export function buildAgentRuntimeAuthPlan(params: {
      ...(params.credentialSource ? { credentialSource: params.credentialSource } : {}),
    } satisfies AgentRuntimeAuthPlan;
  }
@@ -3466,20 +4394,375 @@ index 104ccab6d00898ad1336f9ac89a17a8b2da7e884..3f7895941d52efd8b397b7f47b8c103e
 +    modelId === target.modelId
 +  );
 +}
++
++/** Prevents a direct fallback from bypassing a prepared profile tier. */
++export function canRunPreparedAgentRuntimeAuthAttempt(params: {
++  attempt: PreparedAgentRuntimeAuthAttempt;
++  priorProfileAttempted: boolean;
++}): boolean {
++  return (
++    params.attempt.kind !== "direct" ||
++    !params.attempt.requiresPriorProfileAttempt ||
++    params.priorProfileAttempted
++  );
++}
+diff --git a/src/agents/runtime-plan/credential-scoped-model.ts b/src/agents/runtime-plan/credential-scoped-model.ts
+index fc5f053e545b15da64cd114f2134279ced240f9d..028291c72652538d745245a52d55e7c9d0e6019a 100644
+--- a/src/agents/runtime-plan/credential-scoped-model.ts
++++ b/src/agents/runtime-plan/credential-scoped-model.ts
+@@ -8,7 +8,11 @@ import {
+   resolveProviderModelMaterializationAuthMode,
+   type ProviderModelRouteMaterializationAuthMode,
+ } from "../provider-model-route-auth.js";
+-import { materializePreparedRuntimeModel, type RuntimeRouteModel } from "./materialize-model.js";
++import {
++  materializePreparedRuntimeModel,
++  validatePreparedRuntimeModel,
++  type RuntimeRouteModel,
++} from "./materialize-model.js";
+ import { agentRuntimeAuthPlanMatchesTarget } from "./prepare-auth.js";
+ import type { PreparedAgentRuntimeAuthAttempt, AgentRuntimeAuthPlan } from "./types.js";
+ 
+@@ -156,10 +160,22 @@ export function createPreparedRuntimeModelMaterializer<Model extends RuntimeRout
+     forceResolve = false,
+   ): Promise<Model> => {
+     const model = params.getModel();
+-    // Native harness sessions own their model tuple. Route preparation may
+-    // attest auth/transport, but must not rediscover or replace that model.
++    // Native ownership keeps the model tuple and capabilities, not the
++    // structural placeholder's transport. Carry the already-prepared route to
++    // final selection/dispatch without rediscovering the native model.
+     if (params.nativeModelOwned) {
+-      return model;
++      const route = plan.modelRoute;
++      if (!route) {
++        return model;
++      }
++      return validatePreparedRuntimeModel({
++        ...params,
++        route,
++        model:
++          model.api === route.api && model.baseUrl === route.baseUrl
++            ? model
++            : { ...model, api: route.api, baseUrl: route.baseUrl },
++      });
+     }
+     return (
+       (await materializePreparedRuntimeModel({
+diff --git a/src/agents/runtime-plan/materialize-model.test.ts b/src/agents/runtime-plan/materialize-model.test.ts
+index 3cc5eb17d5aa0ac95b6901b41a0da20d6e2ad974..8f32e5aa008aa40790346ea88b62e082d4020d04 100644
+--- a/src/agents/runtime-plan/materialize-model.test.ts
++++ b/src/agents/runtime-plan/materialize-model.test.ts
+@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
+ import { createDeferred } from "../../../test/helpers/promise.js";
+ import type { ModelProviderConfig } from "../../config/types.js";
+ import { createPluginMetadataSnapshotFixture } from "../../plugins/plugin-metadata.test-support.js";
++import { createNativeModelOwnedRuntimeModel } from "../defaults.js";
+ import { configFor } from "../model-auth.fixtures.test-support.js";
+ import * as modelRoutes from "../provider-model-route.js";
+ import {
+@@ -344,6 +345,111 @@ describe("materializePreparedRuntimeModel", () => {
+   });
+ });
+ 
++describe("native-owned prepared transport", () => {
++  const provider = "native-route-fixture";
++  const modelId = "native-model";
++  const nativePlan: AgentRuntimeAuthPlan = {
++    providerForAuth: provider,
++    authProfileProviderForAuth: provider,
++    harnessAuthProvider: provider,
++    modelRoute: {
++      provider,
++      modelId,
++      api: "anthropic-messages",
++      baseUrl: "https://native-route.invalid",
++      authRequirement: "subscription",
++      requestTransportOverrides: "none",
++      runtimePolicy: { compatibleIds: [provider] },
++    },
++  };
++  const prepare = (
++    overrides: Partial<ReturnType<typeof createNativeModelOwnedRuntimeModel>> = {},
++  ) => {
++    const model = { ...createNativeModelOwnedRuntimeModel({ provider, modelId }), ...overrides };
++    const resolveModel = vi.fn(async () => ({ model }));
++    const materializer = createPreparedRuntimeModelMaterializer({
++      provider,
++      modelId,
++      getModel: () => model,
++      nativeModelOwned: true,
++      providerUsesProfileScopedModelMetadata: false,
++      resolveModel,
++    });
++    return { model, resolveModel, ...materializer };
++  };
++
++  it("carries the concrete prepared transport without rediscovering the native model", async () => {
++    const { model, resolveModel, materialize } = prepare();
++    const result = await materialize(nativePlan);
++    expect(result).toEqual({
++      ...model,
++      api: "anthropic-messages",
++      baseUrl: "https://native-route.invalid",
++    });
++    expect(model.api).toBe("openai-responses");
++    expect(model.baseUrl).toBe("");
++    expect(resolveModel).not.toHaveBeenCalled();
++  });
++
++  it.each([{ provider: "other-provider" }, { modelId: "other-model" }])(
++    "rejects a prepared route for another native tuple: %j",
++    async (patch) => {
++      const { resolveModel, materialize } = prepare();
++      await expect(
++        materialize({ ...nativePlan, modelRoute: { ...nativePlan.modelRoute!, ...patch } }),
++      ).rejects.toThrow("does not match target");
++      expect(resolveModel).not.toHaveBeenCalled();
++    },
++  );
++
++  it.each([{ provider: "other-provider" }, { id: "other-model" }])(
++    "rejects a native model outside the prepared tuple: %j",
++    async (overrides) => {
++      const { resolveModel, materialize } = prepare(overrides);
++      await expect(materialize(nativePlan)).rejects.toThrow("does not match its prepared");
++      expect(resolveModel).not.toHaveBeenCalled();
++    },
++  );
++
++  it("preserves security and capability fields across separate prepared retry routes", async () => {
++    const { model, resolveModel, materialize } = prepare({
++      headers: { authorization: "synthetic-boundary-fixture" },
++      authHeader: true,
++      contextWindow: 64_000,
++      maxTokens: 4_000,
++      input: ["text"],
++      reasoning: false,
++    });
++    const first = await materialize(nativePlan);
++    const secondPlan = {
++      ...nativePlan,
++      modelRoute: { ...nativePlan.modelRoute!, baseUrl: "https://other-native-route.invalid" },
++    };
++    const second = await materialize(secondPlan);
++    expect(first).toEqual({
++      ...model,
++      api: "anthropic-messages",
++      baseUrl: "https://native-route.invalid",
++    });
++    expect(second).toEqual({
++      ...model,
++      api: "anthropic-messages",
++      baseUrl: "https://other-native-route.invalid",
++    });
++    expect(first.headers).toBe(model.headers);
++    expect(second.headers).toBe(model.headers);
++    await expect(materialize(nativePlan)).resolves.toBe(first);
++    expect(model.baseUrl).toBe("");
++    expect(resolveModel).not.toHaveBeenCalled();
++  });
++
++  it("leaves a route-less native connection model unchanged", async () => {
++    const { model, resolveModel, materialize } = prepare();
++    await expect(materialize({ ...nativePlan, modelRoute: undefined })).resolves.toBe(model);
++    expect(resolveModel).not.toHaveBeenCalled();
++  });
++});
++
+ describe("generation route-model memo", () => {
+   const routedModel = routeModel(
+     "gpt-5.5",
+diff --git a/src/agents/runtime-plan/prepare-auth.test.ts b/src/agents/runtime-plan/prepare-auth.test.ts
+index 97eac083c81589548e893d9a80e486af3191fa95..f393c3d7a3ea2a9cbf43ba812dff188aabee75c5 100644
+--- a/src/agents/runtime-plan/prepare-auth.test.ts
++++ b/src/agents/runtime-plan/prepare-auth.test.ts
+@@ -782,3 +782,141 @@ it("does not reuse routed plans for other compaction models", () => {
+     ),
+   ).toEqual([true, false]);
+ });
++
++// Provider runtime opt-in must not be confused with a host credential binding.
++it("bootstraps an explicitly selected native owner from credential-free provider metadata", () => {
++  const config = openAIConfig({
++    api: "openai-chatgpt-responses",
++    baseUrl: "https://chatgpt.com/backend-api/codex",
++    agentRuntime: { id: "codex" },
++  });
++  const plan = preparePlan({
++    ...subscription,
++    ...codexHarness,
++    harnessAuthBootstrap: "harness",
++    config,
++  });
++  expect(resolveAgentHarnessPreparedAuthSupport({ plan })).toEqual({
++    source: "harness",
++    requirement: "subscription",
++  });
++  expect(plan.harnessAuthProvider).toBe("openai");
++  expect(plan.forwardedAuthProfileId).toBeUndefined();
++});
++
++it.each([
++  { agentRuntime: undefined },
++  { agentRuntime: { id: "other-native" } },
++  { auth: "oauth" as const },
++  { auth: "token" as const },
++  { apiKey: "claude-subscription-oauth", auth: "token" as const },
++  { apiKey: "literal-fixture" },
++  { apiKey: "" },
++  { apiKey: { source: "env" as const, provider: "default", id: "MISSING_TEST_KEY" } },
++])("does not turn authored auth intent or missing native opt-in into native login %#", (patch) => {
++  const config = openAIConfig({
++    api: "openai-chatgpt-responses",
++    baseUrl: "https://chatgpt.com/backend-api/codex",
++    agentRuntime: { id: "codex" },
++    ...patch,
++  });
++  const invoke = () =>
++    preparePlan({
++      ...subscription,
++      ...codexHarness,
++      harnessAuthBootstrap: "harness",
++      config,
++    });
++  let plan;
++  try {
++    plan = invoke();
++  } catch (error) {
++    expect(String(error)).toMatch(/auth|credential|profile|route/i);
++    return;
++  }
++  expect(resolveAgentHarnessPreparedAuthSupport({ plan })).not.toMatchObject({ source: "harness" });
++});
++
++it("does not replace a filtered expired credential with the native account", () => {
++  expectAuthError({
++    ...subscription,
++    ...codexHarness,
++    harnessAuthBootstrap: "harness",
++    config: openAIConfig({
++      api: "openai-chatgpt-responses",
++      baseUrl: "https://chatgpt.com/backend-api/codex",
++      agentRuntime: { id: "codex" },
++    }),
++    profiles: oneProfile("openai:expired", token("expired-fixture", Date.now() - 60_000)),
++  }).toThrow(/auth|credential|profile|route/i);
++});
++
++it.each([
++  ["missing token", { profiles: oneProfile("openai:declared", token("")) }],
++  [
++    "unavailable configured profile",
++    { config: { auth: { profiles: { "openai:missing": { provider: "openai", mode: "token" } } } } },
++  ],
++  ["explicit empty order", { order: { openai: [] } }],
++  [
++    "explicit order without forwarding",
++    { order: { openai: [] }, allowHarnessAuthProfileForwarding: false },
++  ],
++  ["explicit missing order", { order: { openai: ["openai:missing"] } }],
++  ["required missing profile", { requiredAuthProfileId: "openai:missing" }],
++] satisfies [string, Params][])(
++  "preserves %s instead of silently using native login",
++  (_name, overrides: Params) => {
++    expectAuthError({
++      ...subscription,
++      ...codexHarness,
++      harnessAuthBootstrap: "harness",
++      ...overrides,
++      config: {
++        ...openAIConfig({
++          api: "openai-chatgpt-responses",
++          baseUrl: "https://chatgpt.com/backend-api/codex",
++          agentRuntime: { id: "codex" },
++        }),
++        ...overrides.config,
++      },
++    }).toThrow(/auth|credential|profile|route/i);
++  },
++);
++
++it("does not extend metadata-only native bootstrap to API-key routes", () => {
++  expectAuthError({
++    ...platform,
++    harnessId: "openclaw",
++    harnessRuntime: "openclaw",
++    harnessAuthBootstrap: "harness",
++    config: openAIConfig({
++      api: "openai-responses",
++      baseUrl: "https://api.openai.com/v1",
++      agentRuntime: { id: "openclaw" },
++    }),
++  }).toThrow(/auth|credential|profile|route/i);
++});
++
++it("honors an available profile and its cooldown with native provider metadata", () => {
++  const profileId = "openai:chosen";
++  const store = authStore(oneProfile(profileId, token()));
++  const params = {
++    ...subscription,
++    ...codexHarness,
++    harnessAuthBootstrap: "harness" as const,
++    authProfileStore: store,
++    config: openAIConfig({
++      api: "openai-chatgpt-responses",
++      baseUrl: "https://chatgpt.com/backend-api/codex",
++      agentRuntime: { id: "codex" },
++    }),
++  };
++  const plan = preparePlan(params);
++  expect(resolveAgentHarnessPreparedAuthSupport({ plan })).toMatchObject({ source: "profile" });
++  expect(plan.forwardedAuthProfileId).toBe(profileId);
++  setProfileCooldown(store, profileId);
++  expectAuthError(params).toThrow(
++    expect.objectContaining({ code: AUTH_PROFILE_COOLDOWN_ERROR_CODE }),
++  );
++});
 diff --git a/src/agents/runtime-plan/prepare-auth.ts b/src/agents/runtime-plan/prepare-auth.ts
-index a20ee80383a0263cedd7261a6238880d3161bc9f..8424964fa0a47163ec878f2451bd4943ab4af7bf 100644
+index a20ee80383a0263cedd7261a6238880d3161bc9f..85d4241cdfb44c5c511260c741106b7d14c0a4c7 100644
 --- a/src/agents/runtime-plan/prepare-auth.ts
 +++ b/src/agents/runtime-plan/prepare-auth.ts
-@@ -68,6 +68,8 @@ import type {
+@@ -11,6 +11,7 @@ import {
+ } from "../../plugins/provider-auth-scope.js";
+ import { isPendingOAuthRefreshFence } from "../auth-profiles/oauth-refresh-marker.js";
+ import {
++  hasDeclaredAuthProfileSelection,
+   prependAuthProfilePin,
+   resolveAuthProfileEligibility,
+   resolveAuthProfileOrderWithMetadata,
+@@ -68,6 +69,11 @@ import type {
    PreparedAgentRuntimeAuthAttempt,
  } from "./types.js";
  
-+export { agentRuntimeAuthPlanMatchesTarget } from "./auth.js";
++export {
++  agentRuntimeAuthPlanMatchesTarget,
++  canRunPreparedAgentRuntimeAuthAttempt,
++} from "./auth.js";
 +
  /**
   * The only way to refuse a turn because its auth profiles are in cooldown. It carries the
   * stored cooldown reason (billing, rate limit, auth) so every surface names the real cause.
-@@ -154,21 +156,6 @@ export function preparedAgentRuntimeProfileAttemptHasCandidate(params: {
+@@ -125,18 +131,6 @@ function prepareAuthAttempts<Attempt extends LogicalAuthAttempt>(
+   return { plan, attempts: prepared.length > 0 ? prepared : [{ kind: "implicit", plan }] };
+ }
+ 
+-/** Prevents a direct fallback from bypassing a prepared profile tier. */
+-export function canRunPreparedAgentRuntimeAuthAttempt(params: {
+-  attempt: PreparedAgentRuntimeAuthAttempt;
+-  priorProfileAttempted: boolean;
+-}): boolean {
+-  return (
+-    params.attempt.kind !== "direct" ||
+-    !params.attempt.requiresPriorProfileAttempt ||
+-    params.priorProfileAttempted
+-  );
+-}
+-
+ /** Rechecks automatic cooldowns immediately before a prepared profile attempt. */
+ export function preparedAgentRuntimeProfileAttemptHasCandidate(params: {
+   attempt: PreparedAgentRuntimeAuthAttempt;
+@@ -154,21 +148,6 @@ export function preparedAgentRuntimeProfileAttemptHasCandidate(params: {
    );
  }
  
@@ -3501,7 +4784,7 @@ index a20ee80383a0263cedd7261a6238880d3161bc9f..8424964fa0a47163ec878f2451bd4943
  function resolveProfile(
    params: PrepareAgentRuntimeAuthPlanParams,
    profileId: string,
-@@ -327,7 +314,7 @@ export function prepareAgentRuntimeAuth(
+@@ -327,7 +306,7 @@ export function prepareAgentRuntimeAuth(
        : undefined);
    const harnessAuthOwnerId = params.harnessId?.trim() || params.harnessRuntime?.trim();
    const runtimeAuthOwner =
@@ -3510,7 +4793,34 @@ index a20ee80383a0263cedd7261a6238880d3161bc9f..8424964fa0a47163ec878f2451bd4943
        ? { id: harnessAuthOwnerId }
        : undefined;
    const harnessAllowsAuthProfileForwarding = params.allowHarnessAuthProfileForwarding !== false;
-@@ -715,7 +702,12 @@ export function prepareAgentRuntimeAuth(
+@@ -707,15 +686,36 @@ export function prepareAgentRuntimeAuth(
+     sourcePlan,
+     configuredAuthMode: automaticRouteAuthMode,
+     ...(runtimeAuthOwner ? { runtimeAuthOwner } : {}),
+-    ...(runtimeAuthOwner && configuredProvider === undefined
+-      ? { allowNativeAuthOnSingleRoute: true }
+-      : {}),
++    // Catalog/transport metadata is not a credential. A provider-scoped native
++    // opt-in may bootstrap its compatible route, but never replace any authored
++    // auth intent. Profile pins, explicit order and cooldowns remain enforced by
++    // the source-plan owner below; final harness support still checks the route.
++    allowNativeAuthOnSingleRoute: Boolean(
++      runtimeAuthOwner &&
++      (configuredProvider === undefined ||
++        (configuredProvider.agentRuntime?.id === runtimeAuthOwner.id &&
++          configuredProvider.apiKey === undefined &&
++          configuredProvider.auth === undefined &&
++          resolution.routes.length === 1 &&
++          resolution.routes[0]?.authRequirement === "subscription" &&
++          !hasDeclaredAuthProfileSelection({
++            cfg: params.config,
++            authAliasLookupParams: params,
++            provider: authProfileSelectionProvider,
++            store,
++          }))),
++    ),
+   });
+   if (routeAuthDecision.kind === "deferred") {
      const plan = buildAgentRuntimeAuthPlan({
        ...authPlanParams,
        deferredRouteSupport: routeAuthDecision.routeSupport,

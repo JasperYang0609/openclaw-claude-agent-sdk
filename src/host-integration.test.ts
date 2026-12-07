@@ -16,11 +16,12 @@ describe("actual prepared host route", () => {
   it("accepts exact harness subscription and exposes harness bootstrap", () => {
     const h = createClaudeNativeHarness(); expect(h.authBootstrap).toBe("harness");
     expect(h.supports(prepared)).toMatchObject({ supported: true });
+    expect(h.supports({ ...prepared, modelProvider: { ...prepared.modelProvider, endpointOverrides: "present" } })).toMatchObject({ supported: true });
   });
   it.each(["profile", "direct", "none"] as const)("rejects %s prepared auth", source => {
     expect(createClaudeNativeHarness().supports({ ...prepared, modelProvider: { ...prepared.modelProvider, preparedAuth: { source, requirement: "subscription" } } })).toMatchObject({ supported: false });
   });
-  it.each([{ requestTransportOverrides: "present" }, { endpointOverrides: "present" }, { runtimePolicy: { compatibleIds: [] } },
+  it.each([{ requestTransportOverrides: "present" }, { endpointOverrides: "present", baseUrl: "https://evil.invalid" }, { runtimePolicy: { compatibleIds: [] } },
     { preparedAuth: { source: "harness", requirement: "api-key" } }] as const)("rejects altered route %j", patch => {
     expect(createClaudeNativeHarness().supports({ ...prepared, modelProvider: { ...prepared.modelProvider, ...patch } })).toMatchObject({ supported: false });
   });
@@ -33,13 +34,13 @@ describe("actual prepared host route", () => {
       kind: "routes", routes: [{ api: "anthropic-messages", baseUrl, authRequirement: "subscription", runtimePolicy: { compatibleIds: [provider] } }],
     });
   });
-  it.each(["claude-opus-5", "claude-fable-5", "claude-sonnet-5-5"])("admits current model %s through the cold route artifact", modelId => {
+  it.each(["claude-opus-5", "claude-fable-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"])("admits current model %s through the cold route artifact", modelId => {
     expect(resolveModelRoutes({ provider, modelId, requestTransportOverrides: "none" })).toMatchObject({
       kind: "routes", defaultRuntimeId: provider, preferredAuthRequirement: "subscription",
       routes: [{ api: "anthropic-messages", baseUrl, authRequirement: "subscription", runtimePolicy: { compatibleIds: [provider] } }],
     });
   });
-  it.each(["claude-opus-5", "claude-fable-5", "claude-sonnet-5-5"])("publishes current model %s thinking through the cold artifact", modelId => {
+  it.each(["claude-opus-5", "claude-fable-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"])("publishes current model %s thinking through the cold artifact", modelId => {
     const profile = resolveThinkingProfile({ provider, modelId });
     expect(profile?.defaultLevel).toBe("high");
     expect(profile?.levels.map(level => level.id)).toEqual(["low", "medium", "high", "xhigh", "max"]);
@@ -48,7 +49,7 @@ describe("actual prepared host route", () => {
     { observedRoutes: [{ api: "openai-completions" }] }] as const)("rejects incompatible artifact route %j", patch => {
     expect(resolveModelRoutes({ provider, modelId: model, requestTransportOverrides: "none", ...patch }).kind).toBe("incompatible");
   });
-  it.each(["claude-opus-5", "claude-fable-5", "claude-sonnet-5-5"])("rejects modified cold routes for %s", modelId => {
+  it.each(["claude-opus-5", "claude-fable-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"])("rejects modified cold routes for %s", modelId => {
     for (const altered of [{ requestTransportOverrides: "present" }, { provider: "anthropic" },
       { configuredProvider: { baseUrl: "https://evil.invalid" } },
       { observedRoutes: [{ api: "openai-completions" }] }] as const) {
@@ -57,7 +58,7 @@ describe("actual prepared host route", () => {
   });
   it("preserves legacy cold thinking and rejects unknown thinking models", () => {
     expect(resolveThinkingProfile({ provider, modelId: model })).toEqual({ levels: [{ id: "off", label: "off" }], defaultLevel: "off" });
-    expect(resolveThinkingProfile({ provider, modelId: "claude-opus-5-5" })).toBeUndefined();
+    expect(resolveThinkingProfile({ provider, modelId: "claude-unknown-model" })).toBeUndefined();
     expect(resolveThinkingProfile({ provider: "other", modelId: "claude-opus-5" })).toBeUndefined();
   });
   it("does not treat forged preflight object as verified identity", () => {

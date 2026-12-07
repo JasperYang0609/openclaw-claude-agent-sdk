@@ -7,7 +7,7 @@ import re
 import sys
 import tarfile
 
-HOST_SHA256 = "2310bac06a6c3a82c52cea444dbb5c9cf88404416c01b82b40872251b350b38f"
+HOST_SHA256 = "e50cdb08dfa45baa18a0cf9632822d283efbe346465f9b68a415e9174ad11fa4"
 MAX_ARCHIVE_BYTES = 256 * 1024 * 1024
 
 CAPABILITIES = ["prepareTranscript", "appendAssistantMessage", "invokeTool", "readTurnSnapshot", "readSettledTurnSnapshot", "supportsConfiguredMcpTools", "includeConfiguredMcp"]
@@ -63,7 +63,7 @@ def manifest(archive, expected_sha256=HOST_SHA256):
     if metadata.get("package.json", {}).get("name") != "openclaw" or metadata.get("package.json", {}).get("version") != "2026.12.3":
         raise ValueError("Wrong host package version")
     build = metadata.get("dist/build-info.json", {})
-    if build.get("version") != "2026.12.3" or build.get("commit") != "29cd8209971f4400a7d7548b9a461e2563b2b75c":
+    if build.get("version") != "2026.12.3" or build.get("commit") != "35632c9775f39912bcbccb3cdc353367c4c2fa44":
         raise ValueError("Wrong patched-host build identity")
     if set(CAPABILITIES) != runtime or set(CAPABILITIES) != declarations:
         raise ValueError("Required patched capability surfaces are absent from runtime/declarations")

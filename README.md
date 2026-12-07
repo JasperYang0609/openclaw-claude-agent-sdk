@@ -1,99 +1,51 @@
 # OpenClaw × Claude Agent SDK
 
-[繁體中文](README.zh-TW.md) · [Installation](INSTALL.md) ·
-[Compatibility](docs/COMPATIBILITY.md) · [Architecture](docs/ARCHITECTURE.md)
+[繁體中文](README.zh-TW.md) · [Install](INSTALL.md) · [Compatibility](docs/COMPATIBILITY.md) · [Verification](docs/VERIFICATION.md)
 
-An **experimental, source-first native harness** connecting a patched OpenClaw
-host to the official Claude Agent SDK. OpenClaw keeps ownership of sessions,
-canonical history, tools, permissions, approval and final delivery.
+A community native harness connecting **patched OpenClaw 2026.12.3** to the official Claude Agent SDK. OpenClaw owns canonical history, tools, permissions, approvals and final delivery.
 
-**Not a drop-in plugin for stock OpenClaw. Not an official Anthropic or OpenClaw
-project. Not a claim that all features have passed live acceptance.**
+**Not an official Anthropic/OpenClaw product or a drop-in plugin for arbitrary OpenClaw releases.**
 
-> **Authentication / terms:** this implementation uses an existing native
-> subscription login and is not an approved third-party subscription-login
-> product. Anthropic restricts offering claude.ai login/rate limits in third-party
-> products without approval. Read [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
-> before live use. No credentials, account sharing, extra-credit purchase or
-> vendor binaries are supplied by this repository.
+## Install the matched 0.1.5 release
 
-## What is included
+Use [v0.1.5-openclaw-2026.12.3](https://github.com/JasperYang0609/openclaw-claude-agent-sdk/releases/tag/v0.1.5-openclaw-2026.12.3): the complete prebuilt host, plugin and checksum-pinned installer belong together. No source patches, compiler or manual JavaScript edits are needed for the supported path. Do not mix the historical 0.1.2/0.1.4 installer or host with this release.
 
-- Native provider/catalog and harness registration (`ansai-claude-native`).
-- A host-only in-process MCP tool bridge; native built-in tools are disabled.
-- Canonical history projection and account/source/policy-bound resume checks.
-- Thinking-effort mapping separate from public reasoning-summary presentation.
-- Bounded current-image projection, error handling and cancellation/cleanup.
-- A version-specific OpenClaw compatibility patch, deterministic unit tests and
-  explicit host integration fixtures.
+- **Supported live platform:** macOS Apple Silicon. Linux, Windows and Intel Mac are not supported live targets.
+- **Host:** exact patched `2026.12.3` / `35632c9775f39912bcbccb3cdc353367c4c2fa44`. Stock 2026.12.3 and unreviewed newer versions are not equivalent.
+- **Validated install toolchain:** Node `24.22.3`, npm `11.19.1`. The SDK runtime admits a broader Node range, but that is not a promise of identical native package preparation on every npm release.
+- **SDK/native:** `0.3.328` / `2.1.328`, pinned; an eligible existing native Claude Pro/Max login is required. No API-key mode or bundled credentials.
 
-## Easier installation: pinned release entry
+Follow the [complete installation path](INSTALL.md#prebuilt-release-three-deliberate-stages):
 
-A prebuilt **0.1.2** adapter and checksum-pinned one-line entry are prepared for
-[`v0.1.2-openclaw-2026.12.3`](https://github.com/JasperYang0609/openclaw-claude-agent-sdk/releases/tag/v0.1.2-openclaw-2026.12.3).
-Use the published release notes/`INSTALL-ONE-LINER.txt`, not a `latest` script.
-The entry verifies downloads, platform and the exact patched host, then delegates
-to OpenClaw's interactive native plugin installer with `--no-enable`.
+- Review and promote the fixed host archive through the native OpenClaw updater. Keep its ownership, backup, admission and restart confirmations.
+- Run the release’s checksum-pinned **setup** entry in a terminal. It verifies the actual serving host, confirms installation/activation and any exact-version replacement, preserves native consent, and checks the target agent’s model menu.
+- Select the Claude model in your chat. Default models and fallback settings are not silently changed. A missing login, account access or native-policy refusal is a prerequisite to resolve, never a reason to patch code or bypass a guard.
 
-**It will stop on stock OpenClaw.** Host installation remains an operator/native
-updater step; there is no automatic host replacement, model/config editing,
-login or restart. Existing enabled plugin policy is preserved, not disabled.
-Follow the [three-stage installation guide](INSTALL.md#prebuilt-release-three-deliberate-stages)
-and keep all native trust/capability prompts. Prebuilt does not mean fully live-accepted.
+The installer does not replace the host, log in, purchase credits or call a model automatically. Host promotion and user login remain explicit steps. Use the exact release’s `INSTALL-ONE-LINER.txt`; never `curl | sh` or a mutable `latest` script.
 
-## Start with offline tests
+## What is verified
 
-Use Node `>=24.16.0 <25` or `>=26.1.0`, pnpm `11.24.0`, and Python 3 for release/archive fixtures.
+The maintained environment has real no-fallback Sonnet 4.6 first-reply/continuation evidence and real short replies from **Opus 5.5, Sonnet 5.5 and Haiku 5.5** on the matched host. The 0.1.5 catalog retains legacy IDs; Fable 5.2 is deliberately not added or tested. Catalog metadata is not account entitlement.
 
-```sh
-git clone https://github.com/JasperYang0609/openclaw-claude-agent-sdk.git
-cd openclaw-claude-agent-sdk
-pnpm install --frozen-lockfile --ignore-scripts
-pnpm test
-```
+Release/install tests, actual artifact checks and known limits are recorded in [VERIFICATION.md](docs/VERIFICATION.md). These do not certify every machine, approval/cancel UI, image path, long-context conversation or future vendor change.
 
-These tests use synthetic fixtures. They do not log in, launch a Gateway, call a
-model or activate paid usage. Run them in a clean development environment, with
-no Anthropic/provider credential overrides exported.
+## Authentication and terms
 
-The npm-distributed OpenClaw development dependency supports ordinary test
-imports; it does **not** contain the added host capabilities needed to build or
-run this adapter. Follow [INSTALL.md](INSTALL.md) for the patched host workflow.
-
-## Supported boundary
-
-- Host: patched OpenClaw **2026.12.3**, with the included public host contract.
-- Live platform: **macOS Apple Silicon only**.
-- SDK: **0.3.328**; bundled native runtime: **2.1.328**, hash-pinned.
-- Live auth: an eligible, already-authenticated native account; no API-key mode
-  is implemented by this adapter.
-- No npm publication, auto-install, service restart or automatic model call is
-  performed by cloning or testing this repository.
-
-The OpenClaw 2026.12.3 compatibility repair retains the SDK 0.3.328/native
-2.1.328 privacy and runtime guards. This is an offline candidate; live account,
-conversation and tool acceptance is still pending. Earlier live evidence does
-not transfer automatically. See [verification evidence](docs/VERIFICATION.md).
-
-Model catalog entries are not guarantees of account entitlement. Fable remains
-unaccepted/credit-constrained; long-context, restart, full UI approval/cancel,
-raw-image transport and every reasoning presentation mode are not fully
-live-validated. See the complete [limitations](docs/COMPATIBILITY.md).
+This uses an existing native subscription login and is **not an approved third-party subscription-login product**. Anthropic restricts offering claude.ai login/rate limits in third-party products without approval. Read [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) before live use. No accounts, tokens, extra-credit purchase or commercial-integration approval are supplied.
 
 ## Development
 
+For source development only, use Node 24.22.3, pnpm 11.24.0 and Python 3:
+
 ```sh
-# After preparing the matching patched host, not the stock npm dependency:
-OPENCLAW_HOST_ROOT=/absolute/path/to/patched-openclaw pnpm typecheck
-OPENCLAW_HOST_ROOT=/absolute/path/to/patched-openclaw pnpm build
+pnpm install --frozen-lockfile --ignore-scripts
+pnpm test
+# Use the matching patched host, not the stock npm dev dependency:
+OPENCLAW_HOST_ROOT=/absolute/patched-openclaw pnpm typecheck
 ```
 
-[CONTRIBUTING.md](CONTRIBUTING.md) describes the offline-first workflow.
-[SECURITY.md](SECURITY.md) explains safe reporting. CI runs the portable offline
-suite; it is not a live account, Gateway or production-readiness certification.
+Offline fixtures do not log in or call a model. [INSTALL.md](INSTALL.md) documents the source build; [CONTRIBUTING.md](CONTRIBUTING.md) and [RELEASING.md](docs/RELEASING.md) describe maintenance. No npm publication or runtime activation occurs by cloning/testing.
 
 ## License
 
-Original project code: [MIT](LICENSE). OpenClaw patches preserve the upstream
-MIT notice. Anthropic's SDK/native client and other dependencies retain their
-separate licenses and terms; see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Original code: [MIT](LICENSE). OpenClaw patches retain upstream MIT notices. SDK/native client and dependencies retain their own licenses and terms.

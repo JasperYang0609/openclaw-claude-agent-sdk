@@ -74,8 +74,12 @@ export function createSdkTransport(config: SdkTransportOptions): ClaudeRuntimeTr
       const currentImages = projectCurrentImages(params);
       if (currentImages.length && !isSupportedClaudeNativeModel(model)) throw blocked("Image input is unsupported for this native model");
       assertProjectedTextMedia(params.media);
+      const canonical = !!params.hostCapabilities?.prepareTranscript && !!params.hostCapabilities?.appendAssistantMessage && !!params.hostCapabilities?.readTurnSnapshot;
+      // OpenClaw 2026.12.3 supplies its pass-through legacy engine on normal
+      // durable turns. Canonical host APIs still own persistence and history;
+      // custom engines remain unsupported rather than silently ignored.
       if (params.sandbox || params.continuation ||
-          params.contextEngine || params.explicitSkillSelections?.length ||
+          (params.contextEngine && (params.contextEngine.info.id !== "legacy" || !canonical)) || params.explicitSkillSelections?.length ||
           (params.fastMode !== undefined && params.fastMode !== false) || params.streamParams !== undefined ||
           params.clientTools?.length || params.swarmOutputSchema ||
           params.sessionManager || params.contextWindow !== undefined ||
@@ -89,7 +93,6 @@ export function createSdkTransport(config: SdkTransportOptions): ClaudeRuntimeTr
           Object.keys(params.toolOverrides?.mcpToolsDeny ?? {}).length) && !supportsHostConfiguredMcp(params.hostCapabilities)) {
         throw blocked("Host-owned configured MCP capability unavailable");
       }
-      const canonical = !!params.hostCapabilities?.prepareTranscript && !!params.hostCapabilities?.appendAssistantMessage && !!params.hostCapabilities?.readTurnSnapshot;
       if (canonical && !params.hostCapabilities.readSettledTurnSnapshot) throw blocked("Typed host captured settlement capability required");
       if (params.sessionFile && !canonical && !fixture) throw blocked("Typed host canonical transcript capability unavailable; refusing to drop history");
       if (!params.disableTools && (!canonical || !params.hostCapabilities.invokeTool)) throw blocked("Typed host full-turn capability required for tools");

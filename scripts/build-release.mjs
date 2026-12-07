@@ -19,8 +19,8 @@ export function bootstrapCommand(hash) {
   const script = 'set -eu; d=$(mktemp -d); trap ' + shellQuote('rm -rf "$d"') + ' 0; ' +
     'curl --fail --silent --show-error --location --proto "=https" --proto-redir "=https" --max-time 120 --max-filesize 8388608 ' + BASE_URL + '/install.mjs -o "$d/install.mjs"; ' +
     'printf "%s  %s\\n" ' + hash + ' "$d/install.mjs" | shasum -a 256 -c -; ' +
-    'node "$d/install.mjs" --host-root "$1"';
-  return 'sh -c ' + shellQuote(script) + ' sh "/absolute/installed/openclaw"';
+    'node "$d/install.mjs" --setup "$@"';
+  return 'sh -c ' + shellQuote(script) + ' sh';
 }
 
 export async function sha256File(path) {
@@ -75,7 +75,7 @@ export async function buildRelease(options) {
   const sourceCommit = git(['rev-parse', 'HEAD']);
   assert.match(sourceCommit, /^[a-f0-9]{40}$/);
   const pkg = JSON.parse(readFileSync(join(root, 'package.json')));
-  assert.equal(pkg.version, '0.1.2');
+  assert.equal(pkg.version, '0.1.5');
   assert.equal(pkg.private, true);
   assert.equal(pkg.peerDependencies.openclaw, HOST_VERSION);
   assert.equal(pkg.dependencies['@anthropic-ai/claude-agent-sdk'], '0.3.328');
@@ -94,7 +94,7 @@ export async function buildRelease(options) {
       assert.equal(digest(readFileSync(join(options.hostRoot, path))), hash, 'Host declaration drift: ' + path);
     }
     const env = { ...process.env, PATH: dirname(process.execPath) + ':' + process.env.PATH, OPENCLAW_HOST_ROOT: options.hostRoot };
-    assert.equal(run('pnpm', ['--version'], { env }).trim(), '11.24.0');
+    assert.equal(run('corepack', ['pnpm','--version'], { env }).trim(), '11.24.0');
     assert.equal(JSON.parse(readFileSync(join(options.hostRoot, 'package.json'))).version, HOST_VERSION, 'Wrong compiler host version.');
     const packed = packFreshPlugin({ sourceRoot: root, workspace, out: workspace, env }, outDir => {
       // Compile tracked source in the same package-relative layout, preserving
@@ -123,7 +123,7 @@ export async function buildRelease(options) {
       schema: 1, tag: TAG,
       source: { repository: 'JasperYang0609/openclaw-claude-agent-sdk', commit: sourceCommit },
       plugin: { name: PLUGIN_ASSET, version: pkg.version, bytes: pluginBytes.length, sha256: digest(pluginBytes) },
-      host: { name: HOST_ASSET, version: HOST_VERSION, commit: HOST_COMMIT, upstream: 'c690870c055d6fa0c7b421b5e95ed207b2f79704', sha256: HOST_SHA256, patchSha256: PATCH_SHA256, capabilities: CAPABILITIES, files },
+      host: { name: HOST_ASSET, version: HOST_VERSION, commit: HOST_COMMIT, upstream: 'c690870c055d6fa0c7b421b5e95ed207b2f79704', sha256: HOST_SHA256, patchSha256: PATCH_SHA256, capabilities: CAPABILITIES, files, nativePrepared: JSON.parse(readFileSync(join(root, 'scripts/native-prepared-0.1.5.json'))) },
     });
     const template = readFileSync(join(root, 'scripts/install-release.mjs'), 'utf8');
     assert.equal(template.split(marker).length, 2, 'Release embedding marker must be unique.');

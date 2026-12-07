@@ -24,13 +24,11 @@ and do not bypass a failed capability check.
   limits, required credits and vendor terms still apply. Nothing here enables
   extra usage or purchases credits.
 
-## Version-bound compatibility candidate
+## Version-bound 0.1.5 release
 
-SDK `0.3.328` / native `2.1.328` is an offline-verified adapter candidate, not
-a deployed or live-accepted upgrade. The host integration is rebased onto exact
+SDK `0.3.328` / native `2.1.328` remains pinned. The matched host has bounded maintainer-environment live acceptance, not universal platform/account certification. The host integration is based on exact
 OpenClaw `2026.12.3` commit `c690870c055d6fa0c7b421b5e95ed207b2f79704`.
-The model catalog/defaults, permissions, source authority and retry policy remain
-unchanged; retired heartbeat-tool options are no longer forwarded. No extra usage
+The 0.1.5 catalog adds exact Opus5.5/Haiku5.5 alongside Sonnet5.5. Runtime permissions, source authority and retry policy remain unchanged; retired heartbeat-tool options are not forwarded. No extra usage
 credits are enabled. This does not change a running Gateway automatically.
 
 The root `sdk.mjs` is a self-contained bundle: its parsed import graph and an
@@ -61,21 +59,16 @@ policy attestation fails closed; `false` alone does not prove policy absence.
 
 Native canonical Pro/Max and SDK account equality remain mandatory. The newer
 native client can return a plan display name; an unproven alias is still rejected,
-not treated as entitlement. Real current-account, conversation and host-tool
-acceptance remain pending. Offline account observations are synthetic.
+not treated as entitlement. Maintainer current-account first-reply and continuation evidence is now available; broader host-tool/UI acceptance remains incomplete. Offline account fixtures remain synthetic.
 
 ## Catalog versus actual acceptance
 
-The pinned registry declares `claude-sonnet-4-6`, `claude-opus-5`,
-`claude-fable-5` and `claude-sonnet-5-5`. These are version-bound registry entries,
+The 0.1.5 registry declares `claude-sonnet-4-6`, `claude-opus-5`,
+`claude-fable-5`, `claude-sonnet-5-5`, `claude-opus-5-5` and
+`claude-haiku-5-5`. These are version-bound registry entries,
 not a promise that every account or native client can execute each one.
 
-Sonnet and Opus have historical maintainer-environment execution evidence with
-SDK `0.3.198` / native `2.1.198`, not fresh acceptance of this candidate. Fable has **not**
-passed acceptance: the observed account required additional usage credits and
-further attempts were stopped. Sonnet 5.5 is not claimed as accepted on this
-previously pinned native client; the upgrade does not establish acceptance.
-Do not infer live availability from catalog tests.
+The exact patched host `35632c9` passed real Sonnet4.6 first reply and same-session nonce recall. The local 0.1.5 runtime passed one real short reply each from Opus5.5, Sonnet5.5 and Haiku5.5, all native with no fallback. These bounded checks do not establish all models, accounts or features. Fable remains unaccepted and credit-constrained; no additional usage was purchased or enabled.
 
 For Sonnet 4.6 the profile exposes `off`, `minimal` (a low compatibility alias),
 `low`, `medium`, `high`, `max`, and `adaptive`. Other declared models expose
@@ -111,3 +104,29 @@ rejection. Retaining an SDK session ID alone never grants resume authority.
 The local optional reply-footer customization is not a required part of this
 plugin. The adapter reports context capacity through the host contract; a host's
 own UI formatter remains responsible for displaying it accurately.
+
+
+### 0.1.5 latest-model catalog delta
+
+Only Opus 5.5 and Haiku 5.5 are added; Sonnet 5.5 was already registered.
+Existing exact IDs remain for retained-session compatibility. No native aliases
+are admitted, and Fable 5.1/5.2 remain unsupported. Runtime/SDK pins,
+authentication, transport, tool, account and source-authority guards are unchanged.
+
+The official per-model specifications report a 1M-token context, 128K-token
+normal output limit, and text/image input for all three 5.5 models. This is
+metadata, not proof of an account's remaining quota or successful execution.
+Fable can incur usage-credit charges without an interactive confirmation in
+Agent SDK/non-interactive calls; adding it requires a separate cost decision.
+
+Sources (checked 2026-12-07):
+- https://platform.claude.com/docs/en/models/opus-5-5/overview.md
+- https://platform.claude.com/docs/en/models/sonnet-5-5/overview.md
+- https://platform.claude.com/docs/en/models/haiku-5-5/overview.md
+- https://code.claude.com/docs/en/model-config.md
+- https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans
+
+## Complete setup versus universal compatibility
+The prebuilt path ships the matched host and plugin; users do not compile or apply patches. The installer uses fixed artifact/core digests and the exact independently reproduced native npm representation. Node24.22.3/npm11.19.1 is the verified installation toolchain. Other native lock resolutions, remote/mismatched service targets, managed auth/policy environments and unsupported OS/architectures are not silently admitted. A refusal is not permission to modify guards.
+
+Setup activation/menu changes are explicit and preserve default/fallback models. A missing native login, vendor entitlement or operator permission still requires its owner. Ready readback means active Gateway runtime plus available target-agent menu entries, not a model request or permanent account eligibility. Use a normal user-authorized message for the final live check.
