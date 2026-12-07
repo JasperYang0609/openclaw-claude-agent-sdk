@@ -202,3 +202,43 @@ separate: preserve previous fixed artifacts; deploy only through the native
 owner after review of the exact new artifacts, then run one bounded no-fallback
 first reply and same-session continuation. Unknown send/install results must be
 read back, never retried blindly. No GitHub/npm publication is authorized.
+
+
+## 2026-12-07 native catalog-to-attempt repair (local Host revision)
+
+The production first reply was rejected before inference after native catalog
+readiness succeeded. The Host built structural native model metadata, then its
+materializer kept the placeholder API/base URL instead of the concrete prepared
+route; final selection correctly refused that mismatch. A real command-entry
+reproduction failed on the old Host and reached the blocked SDK boundary after
+the minimal materializer correction. A failed catalog probe alone did not cover
+this branch; the permanent regression now runs both catalog outcomes.
+
+A01/A02/A07/A08/A10 delta: only prepared API/base URL are projected onto the
+run-local native model. Identity, capabilities, headers and other fields remain;
+wrong model/provider tuples reject, route-less native connections stay unchanged,
+and model discovery is never called. Existing route provenance, auth selection,
+strict final support, plugin attempt guard and per-run cache isolation remain.
+The target validator is not endpoint authorization: prepared-plan provenance and
+unchanged downstream guards still own that decision. Catalog rows are untouched.
+No account, login, credential, dependency, tool, model policy, scheduler, quota,
+installer or Plugin runtime changes are part of this revision. Other categories
+and the ASVS applicability boundary inherit the baseline above.
+
+Offline evidence: 115 support/auth/prefix tests passed; 133 ownership/auth-pin/
+selection cases passed. One unrelated selection test expecting a pinned Codex
+harness to accept an unsupported outer provider also fails with the original
+Host source; it is recorded, not suppressed or counted as passing. Seven new
+materializer cases cover projection, wrong route/model tuples, no mutation,
+security fields, retries and route-less identity. Both real command entries and
+21 negative support controls pass with execution SDK preflight deliberately
+blocked. The unchanged Plugin guard/provider suites pass 37 cases. Focused
+production/test typechecks, lint and formatting pass. This is not real inference.
+
+Deployment must use a new immutable Host artifact and native update/trial owner,
+retain the previous Host and Plugin 0.1.3/0.1.4 artifacts, and verify config,
+authored schedules, channel health and exact serving build. The existing 0.1.4
+installer is still pinned to its original Host and must not be bypassed or
+rewritten; this Host-only repair does not reinstall the Plugin. Bounded real
+first reply and same-session continuation remain required before a usability
+claim. No public publication is authorized or performed.

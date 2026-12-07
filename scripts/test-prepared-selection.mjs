@@ -10,16 +10,19 @@ const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const core = process.env.OPENCLAW_CORE_SOURCE;
 assert.ok(core, 'Set OPENCLAW_CORE_SOURCE to the inspected core checkout');
 if (!process.env.OPENCLAW_PREPARED_SELECTION_TEST_CHILD) {
-  const root = mkdtempSync(join(tmpdir(), 'claude-prepared-selection-'));
-  try {
-    mkdirSync(join(root, 'bundled'));
-    execFileSync(process.execPath, ['--conditions=import', '--import', pathToFileURL(resolve(core, 'scripts/tsx.mjs')).href, fileURLToPath(import.meta.url), root], {
-      cwd: core, stdio: 'inherit', timeout: 120_000, env: { ...process.env, HOME: root, OPENCLAW_HOME: root,
-        OPENCLAW_COMPATIBILITY_HOST_VERSION: JSON.parse(readFileSync(resolve(core, 'package.json'))).version,
-        OPENCLAW_STATE_DIR: join(root, 'state'), OPENCLAW_CONFIG_PATH: join(root, 'config.json'),
-        OPENCLAW_BUNDLED_PLUGINS_DIR: join(root, 'bundled'), OPENCLAW_PREPARED_SELECTION_TEST_CHILD: '1' },
-    });
-  } finally { rmSync(root, { recursive: true, force: true }); }
+  for (const catalogReady of [false, true]) {
+    const root = mkdtempSync(join(tmpdir(), 'claude-prepared-selection-'));
+    try {
+      mkdirSync(join(root, 'bundled'));
+      execFileSync(process.execPath, ['--conditions=import', '--import', pathToFileURL(resolve(core, 'scripts/tsx.mjs')).href, fileURLToPath(import.meta.url), root], {
+        cwd: core, stdio: 'inherit', timeout: 120_000, env: { ...process.env, HOME: root, OPENCLAW_HOME: root,
+          OPENCLAW_COMPATIBILITY_HOST_VERSION: JSON.parse(readFileSync(resolve(core, 'package.json'))).version,
+          OPENCLAW_STATE_DIR: join(root, 'state'), OPENCLAW_CONFIG_PATH: join(root, 'config.json'),
+          OPENCLAW_BUNDLED_PLUGINS_DIR: join(root, 'bundled'), OPENCLAW_PREPARED_SELECTION_TEST_CHILD: '1',
+          OPENCLAW_TEST_NATIVE_CATALOG_READY: catalogReady ? '1' : '0' },
+      });
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  }
 } else {
   const root = process.argv[2];
   const native = file => import(pathToFileURL(resolve(core, file)).href);
@@ -36,12 +39,12 @@ if (!process.env.OPENCLAW_PREPARED_SELECTION_TEST_CHILD) {
     mkdirSync(dir);
     for (const file of ['dist', 'package.json', 'openclaw.plugin.json']) cpSync(join(repo, file), join(dir, file), { recursive: true });
     symlinkSync(join(repo, 'node_modules'), join(dir, 'node_modules'), 'dir');
-    // Construction may resolve a packaged native path, but any preflight/SDK dispatch is forbidden.
+    // Only the copied catalog boundary can succeed; execution preflight and every native I/O stay blocked.
     const boundaryReceipt = join(root, 'blocked-sdk-boundary.txt');
     writeFileSync(join(dir, 'dist/src/sdk-preflight.js'), [
       'import { appendFileSync } from "node:fs";',
       'export const bundledExecutable=()=>"/offline/never-spawn";',
-      'const deny=(name)=>()=>{const caller=(new Error().stack??"").split("\\n").slice(1).find(line=>!line.includes("sdk-preflight."));const tag=caller?.includes("/sdk-transport.")?"sdk-transport":caller?.includes("/native-catalog.")?"native-catalog":"unknown";appendFileSync(' + JSON.stringify(boundaryReceipt) + ',JSON.stringify({name,caller:tag})+"\\n");throw Error("Native preflight forbidden")};',
+      'const deny=(name)=>()=>{const caller=(new Error().stack??"").split("\\n").slice(1).find(line=>!line.includes("sdk-preflight."));const tag=caller?.includes("/sdk-transport.")?"sdk-transport":caller?.includes("/native-catalog.")?"native-catalog":"unknown";appendFileSync(' + JSON.stringify(boundaryReceipt) + ',JSON.stringify({name,caller:tag})+"\\n");if(name==="prepareSdkPreflight"&&tag==="native-catalog"&&process.env.OPENCLAW_TEST_NATIVE_CATALOG_READY==="1")return Object.freeze({});throw Error("Native preflight forbidden")};',
       ...['prepareSdkPreflight','consumeSdkPreflight','verifySdkPreflightAccount','verifiedSdkSpawn','verifiedNativeAccountIdentityFingerprint'].map(name => 'export const '+name+'=deny('+JSON.stringify(name)+');'),
     ].join('\n'));
     const { default: providerDefinition } = await import(pathToFileURL(join(repo, 'dist/provider-discovery.js')).href);
@@ -170,14 +173,13 @@ if (!process.env.OPENCLAW_PREPARED_SELECTION_TEST_CHILD) {
         // Exercise the real run entry, not just hand-built support facts. The
         // copied plugin blocks the external SDK boundary above; no native login,
         // process or inference can occur. Production config/state are not used.
-        const { runEmbeddedAgent } = await native('src/agents/embedded-agent-runner/run.ts');
         const { runEmbeddedAgentEntry } = await native('src/agents/embedded-agent-runner/run-entry.ts');
         const { setRuntimeConfigSnapshot } = await native('src/config/runtime-snapshot.ts');
         setRuntimeConfigSnapshot(config);
         assert.equal(existsSync(boundaryReceipt), false, 'No catalog or preparation preflight may precede the real entry');
         const { createUserTurnTranscriptRecorder, buildRunUserTurnIdempotencyKey } = await native('src/sessions/user-turn-transcript.ts');
         const { upsertSessionEntryCore, loadSessionEntry, loadTranscriptEvents } = await native('src/config/sessions/session-accessor.ts');
-        const entryTarget = {agentId:'main',sessionId:'offline-native-entry',sessionKey:'agent:main:offline-native-entry',storePath:join(root,'openclaw-agent.sqlite')};
+        const entryTarget = {agentId:'main',sessionId:'offline-native-entry',sessionKey:'agent:main:subagent:offline-native-entry',storePath:join(root,'openclaw-agent.sqlite')};
         await upsertSessionEntryCore(entryTarget, {sessionId:entryTarget.sessionId,updatedAt:1,activeWriterRunId:'offline-native-entry'});
         const recorder = createUserTurnTranscriptRecorder({
           input:{text:'Offline route boundary only',timestamp:2,idempotencyKey:buildRunUserTurnIdempotencyKey('offline-native-entry')},
@@ -193,19 +195,25 @@ if (!process.env.OPENCLAW_PREPARED_SELECTION_TEST_CHILD) {
             harness:{workspaceDir:root,preparation:{kind:'direct'},resolveRuntimeOverride:()=>undefined},
             behavior:{kind:'command-rpc',hasCommittedSideEffect:()=>false},
             sessionOverride:{kind:'preserve'},
-            runCandidate:(provider,model,options)=>runEmbeddedAgent({
-              ...options,config,agentId:'main',sessionId:'offline-native-entry',runId:'offline-native-entry',
-              workspaceDir:root,agentDir:root,prompt:'Offline route boundary only',provider,model,timeoutMs:10_000,
-              sessionTarget:entryTarget,userTurnTranscriptRecorder:recorder,
-              preparedModelRuntimeMode:'isolated-read-only',preparedRunAdmission:fullAdmission,modelRun:true,disableTools:true,
-            }),
+            runCandidate:async(provider,model,options)=>{
+              const {runAgentAttempt}=await native('src/agents/command/attempt-execution.ts');
+              const {getAgentEventLifecycleGeneration}=await native('src/infra/agent-events.ts');
+              return runAgentAttempt({...options,cfg:config,providerOverride:provider,modelOverride:model,originalProvider:provider,
+                sessionAgentId:'main',sessionId:entryTarget.sessionId,sessionKey:entryTarget.sessionKey,
+                sessionFile:join(root,'session.jsonl'),sessionTarget:entryTarget,sessionEntry:loadSessionEntry(entryTarget),
+                workspaceDir:root,agentDir:root,body:'Offline route boundary only',resolvedThinkLevel:'off',timeoutMs:10_000,
+                runId:'offline-native-entry',lifecycleGeneration:getAgentEventLifecycleGeneration(),
+                opts:{},runContext:{},spawnedBy:undefined,messageChannel:undefined,skillsSnapshot:undefined,
+                resolvedVerboseLevel:undefined,onAgentEvent:()=>{},authProfileProvider:id,pluginsEnabled:true,metadataSnapshot,
+                preparedRunAdmission:fullAdmission,userTurnTranscriptRecorder:recorder,sessionHasHistory:false});
+            },
           });
         } catch (error) { entryOutcome = String(error); } finally { fullAdmission.close(); }
         console.log('REAL_ENTRY_BOUNDARY '+JSON.stringify(entryOutcome));
         // Transport correctly withholds raw SDK errors. The I/O fixture, not
         // the sanitized error text, proves the exact boundary was reached.
         assert.deepEqual(readFileSync(boundaryReceipt, 'utf8').trim().split('\n').map(line => JSON.parse(line)), [{name:'prepareSdkPreflight',caller:'native-catalog'},{name:'prepareSdkPreflight',caller:'sdk-transport'}],
-          'Exactly one blocked transport preflight after the independently denied catalog probe');
+          'Exactly one catalog probe and blocked execution preflight, whether catalog readiness succeeds or fails');
         assert.match(JSON.stringify(entryOutcome), /SDK attempt failed/);
         assert.equal(recorder.hasPersisted(), true, 'Canonical current input must be durably recorded before SDK admission');
         const receipt = recorder.getAdmissionReceipt();
@@ -222,5 +230,5 @@ if (!process.env.OPENCLAW_PREPARED_SELECTION_TEST_CHILD) {
       await disposePluginRegistryInstances(initial);
     }
   }
-  console.log('PASS real outer entry; external SDK preflight blocked; no production state/config or native inference');
+  console.log('PASS real command entry; catalogReady=' + process.env.OPENCLAW_TEST_NATIVE_CATALOG_READY + '; SDK preflight blocked; no production mutation or native inference');
 }
