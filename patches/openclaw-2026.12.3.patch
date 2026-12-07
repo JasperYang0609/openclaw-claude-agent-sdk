@@ -4406,6 +4406,173 @@ index 104ccab6d00898ad1336f9ac89a17a8b2da7e884..32b5b0da55f4a9274487911ed066fb70
 +    params.priorProfileAttempted
 +  );
 +}
+diff --git a/src/agents/runtime-plan/credential-scoped-model.ts b/src/agents/runtime-plan/credential-scoped-model.ts
+index fc5f053e545b15da64cd114f2134279ced240f9d..028291c72652538d745245a52d55e7c9d0e6019a 100644
+--- a/src/agents/runtime-plan/credential-scoped-model.ts
++++ b/src/agents/runtime-plan/credential-scoped-model.ts
+@@ -8,7 +8,11 @@ import {
+   resolveProviderModelMaterializationAuthMode,
+   type ProviderModelRouteMaterializationAuthMode,
+ } from "../provider-model-route-auth.js";
+-import { materializePreparedRuntimeModel, type RuntimeRouteModel } from "./materialize-model.js";
++import {
++  materializePreparedRuntimeModel,
++  validatePreparedRuntimeModel,
++  type RuntimeRouteModel,
++} from "./materialize-model.js";
+ import { agentRuntimeAuthPlanMatchesTarget } from "./prepare-auth.js";
+ import type { PreparedAgentRuntimeAuthAttempt, AgentRuntimeAuthPlan } from "./types.js";
+ 
+@@ -156,10 +160,22 @@ export function createPreparedRuntimeModelMaterializer<Model extends RuntimeRout
+     forceResolve = false,
+   ): Promise<Model> => {
+     const model = params.getModel();
+-    // Native harness sessions own their model tuple. Route preparation may
+-    // attest auth/transport, but must not rediscover or replace that model.
++    // Native ownership keeps the model tuple and capabilities, not the
++    // structural placeholder's transport. Carry the already-prepared route to
++    // final selection/dispatch without rediscovering the native model.
+     if (params.nativeModelOwned) {
+-      return model;
++      const route = plan.modelRoute;
++      if (!route) {
++        return model;
++      }
++      return validatePreparedRuntimeModel({
++        ...params,
++        route,
++        model:
++          model.api === route.api && model.baseUrl === route.baseUrl
++            ? model
++            : { ...model, api: route.api, baseUrl: route.baseUrl },
++      });
+     }
+     return (
+       (await materializePreparedRuntimeModel({
+diff --git a/src/agents/runtime-plan/materialize-model.test.ts b/src/agents/runtime-plan/materialize-model.test.ts
+index 3cc5eb17d5aa0ac95b6901b41a0da20d6e2ad974..8f32e5aa008aa40790346ea88b62e082d4020d04 100644
+--- a/src/agents/runtime-plan/materialize-model.test.ts
++++ b/src/agents/runtime-plan/materialize-model.test.ts
+@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
+ import { createDeferred } from "../../../test/helpers/promise.js";
+ import type { ModelProviderConfig } from "../../config/types.js";
+ import { createPluginMetadataSnapshotFixture } from "../../plugins/plugin-metadata.test-support.js";
++import { createNativeModelOwnedRuntimeModel } from "../defaults.js";
+ import { configFor } from "../model-auth.fixtures.test-support.js";
+ import * as modelRoutes from "../provider-model-route.js";
+ import {
+@@ -344,6 +345,111 @@ describe("materializePreparedRuntimeModel", () => {
+   });
+ });
+ 
++describe("native-owned prepared transport", () => {
++  const provider = "native-route-fixture";
++  const modelId = "native-model";
++  const nativePlan: AgentRuntimeAuthPlan = {
++    providerForAuth: provider,
++    authProfileProviderForAuth: provider,
++    harnessAuthProvider: provider,
++    modelRoute: {
++      provider,
++      modelId,
++      api: "anthropic-messages",
++      baseUrl: "https://native-route.invalid",
++      authRequirement: "subscription",
++      requestTransportOverrides: "none",
++      runtimePolicy: { compatibleIds: [provider] },
++    },
++  };
++  const prepare = (
++    overrides: Partial<ReturnType<typeof createNativeModelOwnedRuntimeModel>> = {},
++  ) => {
++    const model = { ...createNativeModelOwnedRuntimeModel({ provider, modelId }), ...overrides };
++    const resolveModel = vi.fn(async () => ({ model }));
++    const materializer = createPreparedRuntimeModelMaterializer({
++      provider,
++      modelId,
++      getModel: () => model,
++      nativeModelOwned: true,
++      providerUsesProfileScopedModelMetadata: false,
++      resolveModel,
++    });
++    return { model, resolveModel, ...materializer };
++  };
++
++  it("carries the concrete prepared transport without rediscovering the native model", async () => {
++    const { model, resolveModel, materialize } = prepare();
++    const result = await materialize(nativePlan);
++    expect(result).toEqual({
++      ...model,
++      api: "anthropic-messages",
++      baseUrl: "https://native-route.invalid",
++    });
++    expect(model.api).toBe("openai-responses");
++    expect(model.baseUrl).toBe("");
++    expect(resolveModel).not.toHaveBeenCalled();
++  });
++
++  it.each([{ provider: "other-provider" }, { modelId: "other-model" }])(
++    "rejects a prepared route for another native tuple: %j",
++    async (patch) => {
++      const { resolveModel, materialize } = prepare();
++      await expect(
++        materialize({ ...nativePlan, modelRoute: { ...nativePlan.modelRoute!, ...patch } }),
++      ).rejects.toThrow("does not match target");
++      expect(resolveModel).not.toHaveBeenCalled();
++    },
++  );
++
++  it.each([{ provider: "other-provider" }, { id: "other-model" }])(
++    "rejects a native model outside the prepared tuple: %j",
++    async (overrides) => {
++      const { resolveModel, materialize } = prepare(overrides);
++      await expect(materialize(nativePlan)).rejects.toThrow("does not match its prepared");
++      expect(resolveModel).not.toHaveBeenCalled();
++    },
++  );
++
++  it("preserves security and capability fields across separate prepared retry routes", async () => {
++    const { model, resolveModel, materialize } = prepare({
++      headers: { authorization: "synthetic-boundary-fixture" },
++      authHeader: true,
++      contextWindow: 64_000,
++      maxTokens: 4_000,
++      input: ["text"],
++      reasoning: false,
++    });
++    const first = await materialize(nativePlan);
++    const secondPlan = {
++      ...nativePlan,
++      modelRoute: { ...nativePlan.modelRoute!, baseUrl: "https://other-native-route.invalid" },
++    };
++    const second = await materialize(secondPlan);
++    expect(first).toEqual({
++      ...model,
++      api: "anthropic-messages",
++      baseUrl: "https://native-route.invalid",
++    });
++    expect(second).toEqual({
++      ...model,
++      api: "anthropic-messages",
++      baseUrl: "https://other-native-route.invalid",
++    });
++    expect(first.headers).toBe(model.headers);
++    expect(second.headers).toBe(model.headers);
++    await expect(materialize(nativePlan)).resolves.toBe(first);
++    expect(model.baseUrl).toBe("");
++    expect(resolveModel).not.toHaveBeenCalled();
++  });
++
++  it("leaves a route-less native connection model unchanged", async () => {
++    const { model, resolveModel, materialize } = prepare();
++    await expect(materialize({ ...nativePlan, modelRoute: undefined })).resolves.toBe(model);
++    expect(resolveModel).not.toHaveBeenCalled();
++  });
++});
++
+ describe("generation route-model memo", () => {
+   const routedModel = routeModel(
+     "gpt-5.5",
 diff --git a/src/agents/runtime-plan/prepare-auth.test.ts b/src/agents/runtime-plan/prepare-auth.test.ts
 index 97eac083c81589548e893d9a80e486af3191fa95..f393c3d7a3ea2a9cbf43ba812dff188aabee75c5 100644
 --- a/src/agents/runtime-plan/prepare-auth.test.ts

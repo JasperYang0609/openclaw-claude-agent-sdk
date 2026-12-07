@@ -262,3 +262,14 @@ revocable. The known-bad pre-change registry rejects both new entries. Release
 uses a fresh source artifact, exact hash, the supported native installation
 owner, retained prior plugin, and bounded per-model smoke/readback. Old 0.1.4
 installer assets/pins remain unchanged, not repurposed for this local artifact.
+
+
+## Public matched 0.1.5 release / guided setup (2026-12-07)
+
+Bounded contract: publish the already accepted runtime and exact Host35632c9, include its complete45-path source patch and fixed native archive, and provide an explicit interactive supported-installation path. No new auth mechanism, provider/model runtime, SDK dependency, tool permission, paid call or automatic host updater. Existing security baseline and unchanged ASVS applicability remain authoritative. Previous public0.1.2 and local0.1.4 immutable artifacts stay recoverable.
+
+Affected controls: A03/A08 bind current host/plugin/patch and native-prepared package/complete-lock bytes, fresh compiler output and checksum-before-execution; A01/A02 bind actual serving local target/selectedagent and native ownership, explicit install/activation/replacement consent, preserving capability/installpolicy prompts; A05/A10 fail closed on malformed/state-mismatch/unknown accepted outcomes and use conditional native model-menu writes without default/fallback edits; A09 retain bounded diagnostics/no credential dump. No generic force retry, direct config-file editing, source-trust override, login automation or model probe.
+
+Validation covers wrong/missing/altered/mixed host representations, native-preparation independent reproduction, exactpatch forward/reverse, bootstrap integrity, source mutation during consent, no TTY/declined requests, ambiguoustarget/agent, stale config write, partial/unknown native result, CLI-only false-readiness and missing model availability. Final counts and publication proof live in VERIFICATION.md rather than duplicating a second release ledger. An unverified prerequisite remains BLOCKED, never forced success.
+
+Independent review found and closed one target-binding P1 before publication: local service status could differ from selected model-catalog Gateway (including global dotenv). Native --expect-url checks now bind status and the final default-view models.list call without changing URL selection/auth, with same root/build/RPC/config/PID and local-mode checks. Known-bad endpoint and supported same-endpoint native readbacks pass; no model inference or production mutation was needed. Canonical authored agentRuntime:{id:ansai-claude-native} is preserved; custom runtime/credential/endpoint remains rejected.

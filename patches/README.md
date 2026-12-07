@@ -7,7 +7,7 @@
 - Inventory: `changed-files.txt`; resulting blob/SHA-256 hashes in
   `changed-file-hashes.json`; artifact checksums in `SHA256SUMS`.
 
-The 43-path delta ports canonical transcript/tool capabilities, private underlying
+The 45-path delta ports canonical transcript/tool capabilities, private underlying
 tool settlement after cancellation, captured failed-turn facts, prepared native
 auth selection, explicitly admitted community provider routes, configured MCP
 ownership and bounded public failure copy to current host owners. It also binds
@@ -21,5 +21,6 @@ restoration of the original tree were verified using an isolated Git index; the
 active source checkout was not reset. See `../INSTALL.md` and
 `../docs/VERIFICATION.md` for commands and the final evidence boundary.
 
-This is an offline compatibility candidate. No live Gateway installation,
-account login, native model inference or production rollout is implied.
+The pinned host also projects the prepared native route into the run-local model.
+This exact host has maintainer-environment first-reply and same-session continuation
+evidence; it is not universal account, platform or feature certification.

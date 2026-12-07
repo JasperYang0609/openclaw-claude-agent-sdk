@@ -34,6 +34,8 @@ src/agents/prepared-model-runtime-config-stamp.test.ts
 src/agents/prepared-model-runtime.catalog-access.ts
 src/agents/provider-model-route-auth.ts
 src/agents/runtime-plan/auth.ts
+src/agents/runtime-plan/credential-scoped-model.ts
+src/agents/runtime-plan/materialize-model.test.ts
 src/agents/runtime-plan/prepare-auth.test.ts
 src/agents/runtime-plan/prepare-auth.ts
 src/plugin-sdk/agent-harness-runtime.ts

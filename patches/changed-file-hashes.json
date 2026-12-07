@@ -252,6 +252,20 @@
     "bytes": 5797
   },
   {
+    "path": "src/agents/runtime-plan/credential-scoped-model.ts",
+    "mode": "100644",
+    "git_blob": "028291c72652538d745245a52d55e7c9d0e6019a",
+    "sha256": "ba2ef7e7be9dcfd38c0224d2b1647a2befb5ec2c2000e6f92cc86ac06563770e",
+    "bytes": 9265
+  },
+  {
+    "path": "src/agents/runtime-plan/materialize-model.test.ts",
+    "mode": "100644",
+    "git_blob": "8f32e5aa008aa40790346ea88b62e082d4020d04",
+    "sha256": "1c4de4ffb22d2271f0d2ae24ec06d96d065e24abda660638ae8904dfa30ef390",
+    "bytes": 20299
+  },
+  {
     "path": "src/agents/runtime-plan/prepare-auth.test.ts",
     "mode": "100644",
     "git_blob": "f393c3d7a3ea2a9cbf43ba812dff188aabee75c5",

@@ -1,0 +1,19 @@
+{
+  "format": "openclaw-native-npm-v1",
+  "hostArchiveSha256": "e50cdb08dfa45baa18a0cf9632822d283efbe346465f9b68a415e9174ad11fa4",
+  "nodeVersion": "24.22.3",
+  "npmVersion": "11.19.1",
+  "reproduction": "offline-no-seeded-lockfile",
+  "files": [
+    [
+      "package.json",
+      "cf38d2fd3a1bceb3def95984db165651a74916583afcca422dcdc1e39c13ebb0",
+      160245
+    ],
+    [
+      "package-lock.json",
+      "a1e98691102e9cbdb315ff4a49809dfd60f3f97bb90780307878b4406582bdf9",
+      253023
+    ]
+  ]
+}

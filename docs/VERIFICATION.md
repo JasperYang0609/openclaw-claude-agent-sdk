@@ -1,6 +1,24 @@
 # Verification scope
 
-## Current local 0.1.4 scoped native-catalog repair (2026-12-06)
+## Current matched 0.1.5 / Host35632c9 (2026-12-07)
+
+This section supersedes historical statements that the current host has no live acceptance. Evidence is bounded to the stated checks, not all users/features.
+
+- Exact host `35632c9775f39912bcbccb3cdc353367c4c2fa44`; unchanged native-produced archive SHA256 `e50cdb08dfa45baa18a0cf9632822d283efbe346465f9b68a415e9174ad11fa4`.
+- Complete 45-file patch from upstream `c690870c055d6fa0c7b421b5e95ed207b2f79704`; isolated-index forward application equals the exact host tree and reverse returns to upstream. Patch SHA256 `d11164a6aeabab87aa4c3fba930c09d80bcaa8fcdae09d960e4bec9fc1c30bb7`.
+- Native catalog readiness previously left a structural placeholder model in the final selector. The producer now projects only the concrete prepared api/baseUrl into its run-local model; strict routing/auth/transport guards remain intact. The successful-catalog outer-entry regression now reaches the intentionally blocked SDK boundary.
+- Earlier exact host validation: 248 affected core tests pass; one inherited selector expectation also fails on the untouched original and is not attributed to this diff. Plugin guards, type/lint/format, build/package/import-graph and compiled smoke passed. Independent review found no new P0/P1.
+- Real native Sonnet4.6 first reply plus same-session continuation passed, with a nonce not repeated in the second prompt; no fallback or retry.
+- Local plugin runtime source `ca6d01f9af9df24511a9b9aca925c4a2499bc549` adds exact Opus5.5/Haiku5.5; real Opus5.5/Sonnet5.5/Haiku5.5 short replies each passed once with correct native provider/model/API. Fable5.2 was not enabled or tested.
+- Public packaging preserves those runtime sources and dependencies. Release/install scope is separately verified; repackaged documentation does not by itself require another paid canary.
+- Independently recreated native package preparation from the complete fixed archive: Node24.22.3/npm11.19.1, empty npmrcs, offline/no-lifecycle lock generation, no seeded or copied live lock. package.json and full package-lock.json matched the actual native installation exactly. Pins are in scripts/native-prepared-0.1.5.json.
+
+- Release entry/build/package fixtures: 104 Node cases covered: the final 96 installer cases (including 59 guided-setup cases) plus 8 unchanged passing build/public-metadata cases; 9 Python archive-reader tests also pass. The final broad unit run passed 525/526; the remaining legacy test incorrectly treated the now-supported Opus5.5 as unknown. It was changed to a truly unknown ID and expanded to cover all three 5.5 models on cold route/thinking/modified-route paths; the affected file passes all 36 tests. This yields 532 covered unit cases across the unchanged 14 passing files and updated file. No runtime code changed for this correction. Independent final source review confirmed the endpoint-binding P1 closed, with no remaining blocker in the reviewed scope.
+- Strict plugin typecheck against the exact serving public host declarations and git diff checks pass. Readiness distinguishes active Gateway runtime and unique available menu rows; pending activation/account returns exit2, never successful exit0.
+- Guided setup fixtures cover first install, old/same-version exact replacement, source decline, disabled plugin, inherited/per-agent policy, replace/old catalog, stale config, wrong serving target/build, CLI-only runtime state and unknown native outcomes. Native --expect-url assertions bind the final default-view models.list RPC in the same call, including selectors loaded from global dotenv. Wrong endpoint is independently rejected by the real native CLI; the three actual default-view Claude refs each read back uniquely available with zero inference. Most install/consent cases are isolated deterministic fixtures, not fresh-machine login or inference. A separate real-native read-only setup preflight reached explicit decline with zero mutations, covering PATH-versus-managed-service discovery and the existing canonical authored runtime object.
+- Final archive identities and source commit are recorded by the immutable release.json/SHA256SUMS. Publication readback is maintained in the GitHub release receipt; no universal clean-machine guarantee is implied.
+
+## Historical local 0.1.4 scoped native-catalog repair (2026-12-06)
 
 This section supersedes the 0.1.3 artifact identities and synthetic-auth
 interpretation below. It is offline release evidence, not live acceptance.
