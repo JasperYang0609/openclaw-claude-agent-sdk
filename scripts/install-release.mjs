@@ -48,6 +48,27 @@ export function validateRelease(release) {
     seen.add(path); total += size;
   }
   if (total > 1024 * 1024 * 1024 || REQUIRED_FILES.some(path => !seen.has(path))) fail('Incomplete or oversized host file inventory.');
+  // This optional representation is embedded by the reviewed revision builder,
+  // never accepted from CLI/env/live files. Every byte (including the generated
+  // lockfile) remains pinned; absence of evidence preserves the original gate.
+  const prepared = release.host.nativePrepared;
+  if (prepared !== undefined) {
+    if (!prepared || prepared.format !== 'openclaw-native-npm-v1' ||
+        prepared.hostArchiveSha256 !== HOST_SHA256 ||
+        prepared.reproduction !== 'offline-no-seeded-lockfile' ||
+        !/^[0-9]+[.][0-9]+[.][0-9]+$/.test(prepared.nodeVersion) || !/^[0-9]+[.][0-9]+[.][0-9]+$/.test(prepared.npmVersion) ||
+        !Array.isArray(prepared.files) || prepared.files.length !== 2 || seen.has('package-lock.json')) {
+      fail('Invalid native prepared inventory/provenance.');
+    }
+    for (const [index, name] of ['package.json', 'package-lock.json'].entries()) {
+      const row = prepared.files[index];
+      if (!Array.isArray(row) || row.length !== 3 || row[0] !== name || !/^[a-f0-9]{64}$/.test(row[1]) ||
+          !Number.isSafeInteger(row[2]) || row[2] < 1 || row[2] > 2 * 1024 * 1024) {
+        fail('Invalid native prepared file record.');
+      }
+    }
+    if (total + prepared.files[1][2] > 1024 * 1024 * 1024) fail('Oversized native prepared inventory.');
+  }
   return release;
 }
 
@@ -129,9 +150,13 @@ export async function verifyHost(hostRoot, release) {
     }
   }
   await inventory(root);
-  const expected = release.host.files.map(([path]) => path).sort();
+  // Select a whole representation, never a mix-and-match exception list.
+  const files = observed.includes('package-lock.json') && release.host.nativePrepared
+    ? [...release.host.files.filter(([path]) => path !== 'package.json'), ...release.host.nativePrepared.files]
+    : release.host.files;
+  const expected = files.map(([path]) => path).sort();
   if (JSON.stringify(observed.sort()) !== JSON.stringify(expected)) fail('Host core inventory mismatch: missing or additional unverified files. No host was changed.');
-  for (const [relative, hash, size] of release.host.files) {
+  for (const [relative, hash, size] of files) {
     const parts = relative.split('/');
     let current = root;
     for (const part of parts.slice(0, -1)) { current = join(current, part); await directory(current); }
@@ -214,7 +239,7 @@ export async function installRelease(options, release, dependencies = {}) {
   checkEnvironment(...(dependencies.environment ?? [process.platform, process.arch, process.versions.node]));
   const log = dependencies.log ?? console.log;
   const root = await verifyHost(options.hostRoot, release);
-  log('Verified ' + release.host.files.length + ' host core files for ' + HOST_VERSION + ' / ' + HOST_COMMIT.slice(0, 12) + '.');
+  log('Verified complete pinned host core inventory for ' + HOST_VERSION + ' / ' + HOST_COMMIT.slice(0, 12) + '.');
   log('Selected CLI: ' + join(root, 'openclaw.mjs'));
   log('File verification is not proof that a running Gateway uses this package. The operator and native ownership admission must confirm the target.');
   if (!options.checkOnly && !(dependencies.isTTY ?? (process.stdin.isTTY && process.stdout.isTTY))) fail('Interactive terminal required. No installation without operator and native confirmations.');

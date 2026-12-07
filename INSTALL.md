@@ -123,6 +123,8 @@ restart or inference. On failure, interruption or a lost response, inspect state
 archive is retained after any native handoff for readback/recovery. Delete that
 reported private temporary directory only after the operation is settled.
 
+A separately reviewed installer-only `native-prepared-1` revision supports the exact native npm-prepared representation without rebuilding either archive. See [its provenance and limitations](docs/INSTALLER_REVISION_1.md). The original fixed entry remains unchanged; do not edit its hashes or ignore its refusal.
+
 If host fingerprints fail, stop and ask the installation owner/maintainer; do not
 change manifest hashes, forge build identity or weaken the plugin runtime guards.
 For a deliberately different build, use the reviewed source workflow below.
