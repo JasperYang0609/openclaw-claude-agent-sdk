@@ -276,6 +276,18 @@ acceptance require separate review and execution.
   native SDK declaration generation, and positive/negative public type consumers.
 - Public-export secret scanning; synthetic fixtures are not real credentials.
 
+## Maintainer observation: bare tool names (2026-12-08)
+
+One live turn on the matched host ended with "Claude could not complete this
+turn" after tool calls. The operator diagnosis was that bare display labels were
+used instead of the prefixed MCP names. After the model was instructed to use
+the exact names from the tool menu, later turns that called prefixed tools ran
+normally.
+
+This is a maintainer observation, not a test result. It was not reproduced with
+an offline fixture, and the system prompt of the failing turn was not captured.
+See the troubleshooting section in `COMPATIBILITY.md`.
+
 ## Deliberately not claimed
 
 - Full host runtime suite or a freshly installed complete patched-host package.

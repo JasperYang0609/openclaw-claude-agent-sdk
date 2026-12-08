@@ -126,6 +126,43 @@ Sources (checked 2026-12-07):
 - https://code.claude.com/docs/en/model-config.md
 - https://support.claude.com/en/articles/12429409-manage-usage-credits-for-paid-claude-plans
 
+## Troubleshooting: tool-name mismatch ("Claude could not complete this turn")
+
+Host instructions, history and channel prompts refer to tools by bare display
+labels such as `exec` or `process`. The Claude SDK only accepts the exact
+admitted MCP names, which carry the `mcp__openclaw_host__` prefix. The adapter
+appends an "SDK tool routing" section to the system prompt listing those exact
+names, but this is a prompt-level instruction, not an enforced check.
+
+Symptom: a turn ends with "Claude could not complete this turn" right after tool
+calls were attempted.
+
+Likely cause (operator diagnosis, not reproduced offline): the model called a
+bare label instead of the exact prefixed name, so the call never reached the
+host tool bridge.
+
+What to do:
+- Do not blindly resend the previous command. Some actions of the failed turn
+  may already have run (for example a status message or a background command).
+  Check what completed first.
+- Verify with a read-only action, choosing tools only from the names in the
+  current turn's tool menu.
+- A channel-level reminder to use the full prefixed names can help as a second
+  layer. It is advisory only and does not guarantee the model will comply.
+- If the problem repeats, check the system prompt actually delivered for the
+  failing turn to confirm that the SDK tool routing section was present.
+
+Known gap: the exact prompt of the original failing turn was not captured, so it
+is not established whether the routing section was present in that turn. A
+host-side guard that rejects bare names with the list of valid names, or maps
+them automatically, would be a code change with tests and is not part of this
+documentation update.
+
+**繁體中文摘要：** 主機歷史與頻道說明使用裸標籤（如 `exec`），但 SDK 只接受帶
+`mcp__openclaw_host__` 前綴的完整名稱。若回合以「Claude could not complete this
+turn」中斷，先確認上一個動作是否已執行，不要直接重送；再用唯讀動作驗證，並只從當下
+工具選單挑完整名稱。頻道層提醒只是輔助，不是強制檢查。根因尚未在離線測試重現。
+
 ## Complete setup versus universal compatibility
 The prebuilt path ships the matched host and plugin; users do not compile or apply patches. The installer uses fixed artifact/core digests and the exact independently reproduced native npm representation. Node24.22.3/npm11.19.1 is the verified installation toolchain. Other native lock resolutions, remote/mismatched service targets, managed auth/policy environments and unsupported OS/architectures are not silently admitted. A refusal is not permission to modify guards.
 
