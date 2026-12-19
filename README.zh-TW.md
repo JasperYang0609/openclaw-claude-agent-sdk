@@ -1,5 +1,7 @@
 # OpenClaw × Claude Agent SDK
 
+> **OpenClaw 2026.12.15：** 請參閱[配套原始碼候選版](compat/2026.12.15/README.md)。需要配套的主程式修補；下方 0.1.5 正式版及安裝器僅適用於 2026.12.3。
+
 [English](README.md) · [完整安裝](INSTALL.md) · [相容性](docs/COMPATIBILITY.md) · [驗證範圍](docs/VERIFICATION.md)
 
 透過官方 Claude Agent SDK 執行，對話、工具、權限、核准及最終回覆仍由 OpenClaw 管理。**這是社群整合，不是 Anthropic／OpenClaw 官方產品。**

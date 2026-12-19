@@ -1,3 +1,5 @@
 # A unified diff's blank context line is one literal space. Preserve the patch
 # bytes; whitespace validation of applied source is a separate host check.
 patches/*.patch -whitespace
+
+compat/2026.12.15/host.patch -whitespace
