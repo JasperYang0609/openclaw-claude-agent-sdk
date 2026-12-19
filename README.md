@@ -1,5 +1,7 @@
 # OpenClaw × Claude Agent SDK
 
+> **OpenClaw 2026.12.15:** see the [matched source candidate](compat/2026.12.15/README.md). It requires a patched host. The 0.1.5 release and installer below are for 2026.12.3 only.
+
 [繁體中文](README.zh-TW.md) · [Install](INSTALL.md) · [Compatibility](docs/COMPATIBILITY.md) · [Verification](docs/VERIFICATION.md)
 
 A community native harness connecting **patched OpenClaw 2026.12.3** to the official Claude Agent SDK. OpenClaw owns canonical history, tools, permissions, approvals and final delivery.
